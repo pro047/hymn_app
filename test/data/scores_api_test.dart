@@ -1,0 +1,94 @@
+import 'dart:convert';
+
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:hymn_app/data/scores_api.dart';
+import 'package:hymn_app/models/score_item.dart';
+
+const _baseUrl = 'http://api.test/api';
+
+Future<List<ScoreItem>> _fetchWith(MockClientHandler handler) {
+  return http.runWithClient(
+    () => ScoresApi().fetchScores(),
+    () => MockClient(handler),
+  );
+}
+
+http.Response _json(Object payload) {
+  return http.Response(jsonEncode(payload), 200);
+}
+
+void main() {
+  // ScoresApi reads the endpoint into a static final on first use,
+  // so the env must be loaded once before any test touches it.
+  setUpAll(() {
+    dotenv.loadFromString(envString: 'SCORES_API_URL=$_baseUrl');
+  });
+
+  test('requests SCORES_API_URL/scores without an Authorization header',
+      () async {
+    late http.Request captured;
+
+    await _fetchWith((request) async {
+      captured = request;
+      return _json([]);
+    });
+
+    expect(captured.method, 'GET');
+    expect(captured.url, Uri.parse('$_baseUrl/scores'));
+    expect(captured.headers.containsKey('authorization'), isFalse);
+  });
+
+  test('parses a top-level list payload', () async {
+    final scores = await _fetchWith((_) async {
+      return _json([
+        {'id': 's1', 'title': 'First', 'week_of': '2026-09-13'},
+        {'id': 's2', 'title': 'Second'},
+      ]);
+    });
+
+    expect(scores.map((s) => s.id), ['s1', 's2']);
+    expect(scores.first.title, 'First');
+    expect(scores.first.date, DateTime(2026, 9, 13));
+    expect(scores.last.date, isNull);
+  });
+
+  test('parses a payload wrapped in a data key', () async {
+    final scores = await _fetchWith((_) async {
+      return _json({
+        'data': [
+          {'id': 's1', 'title': 'First'},
+        ],
+      });
+    });
+
+    expect(scores.map((s) => s.id), ['s1']);
+  });
+
+  test('returns an empty list for an unknown payload shape', () async {
+    final scores = await _fetchWith((_) async {
+      return _json({'items': []});
+    });
+
+    expect(scores, isEmpty);
+  });
+
+  test('throws when the status is not 200', () async {
+    // The error path logs the first 153 characters of the body,
+    // so the body here is kept longer than that.
+    final body = 'x' * 200;
+
+    expect(
+      _fetchWith((_) async => http.Response(body, 500)),
+      throwsA(
+        isA<Exception>().having(
+          (e) => e.toString(),
+          'message',
+          contains('(500)'),
+        ),
+      ),
+    );
+  });
+}
