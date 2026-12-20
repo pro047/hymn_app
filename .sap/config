@@ -1,0 +1,15 @@
+# serial-agent-pipeline 저장소 설정 — KEY=value, 값은 글자 그대로 (셸 확장 없음). sap doctor 로 점검.
+# 엔진 기본값과 다른 것만 둔다.
+
+# CI 가 없어 로컬 검증 전부를 둔다. 테스트 먼저 — 린트가 앞이면 형식 하나로 red 가 "확인"된다.
+# analyze 는 --no-fatal-infos: lib/screens/score_pager_screen.dart:161 의 deprecated info 1건(2026-12-20 실측)
+# 때문에 그냥 analyze 는 exit 1 이라 기준선이 처음부터 빨갛다. 161줄을 고치면 플래그를 뗀다.
+TEST_CMDS=flutter test
+TEST_CMDS=flutter analyze --no-fatal-infos
+
+RED_CMD=flutter test
+
+# 백엔드 응답 계약(/auth/login · /auth/refresh 본문, schemas/auth.py)을 읽기 전용으로 연다.
+# hymn 루트 전체가 아니라 backend/src 만 — 루트에는 .env.prod 가 있다.
+# ★ 이 머신의 절대 경로다 — 다른 PC 에서는 환경 변수 ADD_DIRS 로 덮을 것.
+ADD_DIRS=/Users/ijinseong/Documents/hymn/backend/src

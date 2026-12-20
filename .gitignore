@@ -64,3 +64,6 @@ android/key.properties
 **/ios/.symlinks/
 
 .env*
+
+# serial-agent-pipeline run artifacts
+.pipeline/
