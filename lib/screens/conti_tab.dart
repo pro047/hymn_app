@@ -36,18 +36,13 @@ class _ContiTabState extends State<ContiTab> {
     final selectedMonth = _selectedIndex + 1;
     final weekLabels = HymnDateUtils.weekLabelsInMonth(now.year, selectedMonth);
     final safeWeekIndex = _selectedWeekIndex.clamp(0, weekLabels.length - 1);
-    final monthItems = widget.scores.where((item) {
+    final monthItems = sortScoresByDate(widget.scores.where((item) {
       if (item.date == null) {
         return false;
       }
       final itemWeek = HymnDateUtils.monthWeek(item.date!);
       return itemWeek.month == selectedMonth;
-    }).toList();
-    monthItems.sort((a, b) {
-      final aDate = a.date ?? DateTime(0);
-      final bDate = b.date ?? DateTime(0);
-      return aDate.compareTo(bDate);
-    });
+    }));
     final selectedWeek = safeWeekIndex + 1;
     final filteredItems = monthItems
         .where((item) {

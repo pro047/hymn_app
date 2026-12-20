@@ -1,8 +1,19 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import '../models/score_item.dart';
 
 class ScoreImageCacheService {
   static const int _warmupLimit = 40;
+
+  /// Network image URLs of the non-blank items, in input order.
+  static List<String> urlsToPrefetch(Iterable<ScoreItem> items) {
+    return [
+      for (final url in items.map((item) => item.imageUrl))
+        if (url != null &&
+            (url.startsWith('http://') || url.startsWith('https://')))
+          url,
+    ];
+  }
 
   static Future<void> prefetchUrls(Iterable<String> urls) async {
     final manager = DefaultCacheManager();

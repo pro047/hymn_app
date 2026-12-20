@@ -19,6 +19,17 @@ class ScoreItem {
     this.downloadUrl,
   });
 
+  /// First non-empty of [downloadUrl] and [fileUrl], or null.
+  String? get imageUrl {
+    for (final url in [downloadUrl, fileUrl]) {
+      if (url != null && url.isNotEmpty) return url;
+    }
+    return null;
+  }
+
+  /// A conti slot with no score image.
+  bool get isBlank => imageUrl == null;
+
   factory ScoreItem.fromJson(Map<String, dynamic> json) {
     final dateValue = json['week_of'] ?? json['date'] ?? json['day'];
     DateTime? parsedDate;
@@ -48,4 +59,17 @@ class ScoreItem {
       downloadUrl: json['download_url'] as String?,
     );
   }
+}
+
+/// Sorts by date, keeping the input order for equal dates (List.sort is not
+/// stable). A null date sorts first.
+List<ScoreItem> sortScoresByDate(Iterable<ScoreItem> items) {
+  final indexed = items.toList().asMap().entries.toList();
+  indexed.sort((a, b) {
+    final aDate = a.value.date ?? DateTime(0);
+    final bDate = b.value.date ?? DateTime(0);
+    final byDate = aDate.compareTo(bDate);
+    return byDate != 0 ? byDate : a.key.compareTo(b.key);
+  });
+  return [for (final entry in indexed) entry.value];
 }

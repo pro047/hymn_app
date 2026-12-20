@@ -3,6 +3,8 @@ import '../models/score_item.dart';
 import '../theme/app_theme.dart';
 import 'score_cached_image.dart';
 
+const String blankScoreLabel = '악보 없음';
+
 class ScoreRow extends StatelessWidget {
   final ScoreItem item;
   final VoidCallback? onTap;
@@ -12,14 +14,13 @@ class ScoreRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final imageUrl = item.downloadUrl ?? item.fileUrl;
-    final hasImage = imageUrl != null && imageUrl.isNotEmpty;
+    final imageUrl = item.imageUrl;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: onTap,
+          onTap: item.isBlank ? null : onTap,
           borderRadius: BorderRadius.circular(16),
           child: Ink(
             padding: const EdgeInsets.all(14),
@@ -38,7 +39,7 @@ class ScoreRow extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: hasImage
+                  child: imageUrl != null
                       ? Hero(
                           tag: 'score-${item.id}',
                           transitionOnUserGestures: true,
@@ -48,7 +49,7 @@ class ScoreRow extends StatelessWidget {
                           ),
                         )
                       : const Icon(
-                          Icons.library_music_rounded,
+                          Icons.music_off_rounded,
                           color: AppColors.accent,
                         ),
                 ),
@@ -61,6 +62,10 @@ class ScoreRow extends StatelessWidget {
                       if (item.subtitle.isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Text(item.subtitle, style: textTheme.bodySmall),
+                      ],
+                      if (item.isBlank) ...[
+                        const SizedBox(height: 4),
+                        Text(blankScoreLabel, style: textTheme.bodySmall),
                       ],
                     ],
                   ),
