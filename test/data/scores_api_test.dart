@@ -91,4 +91,19 @@ void main() {
       ),
     );
   });
+
+  test('throws a status error when the error body is short', () async {
+    // A 401 from the server is a short JSON body; the error path must
+    // still reach the status check instead of failing while logging.
+    expect(
+      _fetchWith((_) async => http.Response('{"detail":"x"}', 401)),
+      throwsA(
+        isA<Exception>().having(
+          (e) => e.toString(),
+          'message',
+          contains('(401)'),
+        ),
+      ),
+    );
+  });
 }
