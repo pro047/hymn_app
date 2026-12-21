@@ -9,6 +9,10 @@ TEST_CMDS=flutter analyze --no-fatal-infos
 
 RED_CMD=flutter test
 
+# pubspec.yaml 이 .env.local · .env.staging 을 asset 으로 선언해, 없으면 flutter test 가 asset 묶음에서 죽는다
+# (2026-12-20 f-1-login 기준선 사망). 둘 다 gitignore 라 worktree 에 안 따라온다 — sap worktree 가 복사한다.
+EXTRA_FILES=.env.local .env.staging
+
 # 백엔드 응답 계약(/auth/login · /auth/refresh 본문, schemas/auth.py)을 읽기 전용으로 연다.
 # hymn 루트 전체가 아니라 backend/src 만 — 루트에는 .env.prod 가 있다.
 # ★ 이 머신의 절대 경로다 — 다른 PC 에서는 환경 변수 ADD_DIRS 로 덮을 것.
