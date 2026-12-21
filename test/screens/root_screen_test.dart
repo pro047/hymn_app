@@ -7,10 +7,39 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:hymn_app/data/api_client.dart';
 import 'package:hymn_app/data/scores_api.dart';
+import 'package:hymn_app/data/team_api.dart';
+import 'package:hymn_app/data/token_storage.dart';
+import 'package:hymn_app/models/team_summary.dart';
+import 'package:hymn_app/screens/join_team_screen.dart';
 import 'package:hymn_app/screens/root_screen.dart';
 import 'package:hymn_app/theme/app_theme.dart';
+import 'package:hymn_app/widgets/team_selector.dart';
+
+import '../support/fake_token_storage.dart';
 
 const _baseUrl = 'http://api.test/api';
+
+const _t1Json = <String, Object?>{
+  'id': 't1',
+  'name': '찬양팀',
+  'church_id': 'c1',
+  'church_name': '은혜교회',
+  'role': 'member',
+};
+const _t2Json = <String, Object?>{
+  'id': 't2',
+  'name': '청년부',
+  'church_id': 'c2',
+  'church_name': '사랑교회',
+  'role': 'leader',
+};
+const _t1 = TeamSummary(
+  id: 't1',
+  name: '찬양팀',
+  churchId: 'c1',
+  churchName: '은혜교회',
+  role: 'member',
+);
 
 class _Harness {
   _Harness(this.handler, {Future<void> Function()? onLogout})
@@ -20,8 +49,15 @@ class _Harness {
   final Future<void> Function()? _onLogout;
   final List<http.Request> requests = [];
   final List<List<String>> prefetched = [];
+  final List<TeamSummary> selected = [];
+  final List<TeamSummary> joined = [];
   int logouts = 0;
   int unauthorized = 0;
+  int teamGone = 0;
+  int alreadyMember = 0;
+
+  List<http.Request> to(String path) =>
+      requests.where((r) => r.url.path == '/api/$path').toList();
 
   Future<void> pump(WidgetTester tester) async {
     final client = ApiClient(
@@ -31,22 +67,62 @@ class _Harness {
         return handler(request);
       }),
     );
+    final tokens = FakeTokenStorage(
+      initial: const AuthTokens(accessToken: 'a', refreshToken: 'r'),
+    );
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
         home: RootScreen(
-          scoresApi: ScoresApi(client: client),
+          scoresApi: ScoresApi(client: client, tokenStorage: tokens),
+          team: _t1,
+          teamApi: TeamApi(client: client, tokenStorage: tokens),
           onLogout: () async {
             logouts++;
             if (_onLogout != null) await _onLogout();
           },
           onUnauthorized: () => unauthorized++,
+          onTeamGone: () => teamGone++,
+          onTeamSelected: selected.add,
+          onJoined: joined.add,
+          onAlreadyMember: () => alreadyMember++,
           prefetch: (urls) async => prefetched.add(urls.toList()),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
+}
+
+/// Routes /api/teams and /api/teams/join; everything else gets [scores].
+Future<http.Response> Function(http.Request) _routes({
+  Future<http.Response> Function(http.Request)? scores,
+  Future<http.Response> Function(http.Request)? teams,
+  Future<http.Response> Function(http.Request)? join,
+}) {
+  return (request) {
+    switch (request.url.path) {
+      case '/api/teams':
+        return (teams ?? (_) async => _json([_t1Json, _t2Json]))(request);
+      case '/api/teams/join':
+        return (join ?? (_) async => _json(_t2Json, 201))(request);
+    }
+    return (scores ?? (_) async => _json([]))(request);
+  };
+}
+
+Future<void> _openSelector(WidgetTester tester) async {
+  await tester.tap(find.byKey(TeamSelector.buttonKey));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openJoin(WidgetTester tester, String code) async {
+  await _openSelector(tester);
+  await tester.tap(find.byKey(TeamSelector.joinOptionKey));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(JoinTeamForm.codeFieldKey), code);
+  await tester.tap(find.byKey(JoinTeamForm.submitButtonKey));
+  await tester.pumpAndSettle();
 }
 
 http.Response _json(Object payload, [int status = 200]) => http.Response(
@@ -64,8 +140,9 @@ IconButton _logoutButton(WidgetTester tester) => tester.widget<IconButton>(
     );
 
 void main() {
-  // AC-9: a non-401 failure keeps the existing error screen and retry.
-  testWidgets('AC-9 500 shows the error screen; 다시 시도 requests again',
+  // AC-5 (F-1 AC-9): a non-401 failure keeps the error screen and retry,
+  // now on the team path.
+  testWidgets('AC-5 AC-9 500 shows the error screen; 다시 시도 requests again',
       (tester) async {
     final h = _Harness((_) async => http.Response('boom', 500));
     await h.pump(tester);
@@ -73,7 +150,9 @@ void main() {
     expect(find.text('악보를 불러오지 못했어요'), findsOneWidget);
     expect(find.text('다시 시도'), findsOneWidget);
     expect(h.unauthorized, 0);
+    expect(h.teamGone, 0);
     expect(h.requests, hasLength(1));
+    expect(h.requests.single.url, Uri.parse('$_baseUrl/teams/t1/scores'));
 
     await tester.tap(find.text('다시 시도'));
     await tester.pumpAndSettle();
@@ -89,6 +168,7 @@ void main() {
 
     expect(h.unauthorized, 1);
     expect(h.logouts, 0);
+    expect(h.teamGone, 0);
   });
 
   // AC-13: only non-blank http(s) rows are prefetched.
@@ -159,5 +239,196 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_logoutButton(tester).onPressed, isNotNull);
+  });
+
+  // AC-9: a 404 on the remembered team hands control back to the gate.
+  testWidgets('AC-9 404 calls onTeamGone once, not onUnauthorized',
+      (tester) async {
+    final h = _Harness(
+      (_) async => _json({'detail': '팀을 찾을 수 없습니다.'}, 404),
+    );
+    await h.pump(tester);
+
+    expect(h.teamGone, 1);
+    expect(h.unauthorized, 0);
+    expect(h.logouts, 0);
+  });
+
+  // AC-11: the current team is shown on the list screen.
+  testWidgets('AC-11 the list shows a team selector with the current team',
+      (tester) async {
+    final h = _Harness(_routes());
+    await h.pump(tester);
+
+    expect(find.byKey(TeamSelector.buttonKey), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(TeamSelector.buttonKey),
+        matching: find.text('은혜교회 · 찬양팀'),
+      ),
+      findsOneWidget,
+    );
+    // Opening the list alone does not ask for the teams.
+    expect(h.to('teams'), isEmpty);
+  });
+
+  // AC-12: tapping the selector loads every team plus the join entry.
+  testWidgets('AC-12 the selector sheet lists my teams and 코드로 팀 합류',
+      (tester) async {
+    final h = _Harness(_routes());
+    await h.pump(tester);
+
+    await _openSelector(tester);
+
+    expect(h.to('teams'), hasLength(1));
+    expect(h.to('teams').single.method, 'GET');
+    expect(h.to('teams').single.headers['authorization'], 'Bearer a');
+    expect(find.byKey(TeamSelector.optionKey('t1')), findsOneWidget);
+    expect(find.byKey(TeamSelector.optionKey('t2')), findsOneWidget);
+    expect(find.byKey(TeamSelector.joinOptionKey), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(TeamSelector.joinOptionKey),
+        matching: find.text('코드로 팀 합류'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(TeamSelector.optionKey('t2')),
+        matching: find.text('사랑교회 · 청년부'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('AC-12 a 401 in the sheet closes it and calls onUnauthorized',
+      (tester) async {
+    final h = _Harness(
+      _routes(teams: (_) async => _json({'detail': 'expired'}, 401)),
+    );
+    await h.pump(tester);
+
+    await _openSelector(tester);
+
+    expect(h.unauthorized, 1);
+    expect(find.byKey(TeamSelector.joinOptionKey), findsNothing);
+  });
+
+  testWidgets('AC-12 a 500 in the sheet shows the error and 다시 시도 refetches',
+      (tester) async {
+    final h = _Harness(_routes(teams: (_) async => http.Response('boom', 500)));
+    await h.pump(tester);
+
+    await _openSelector(tester);
+
+    expect(find.text('악보를 불러오지 못했어요'), findsOneWidget);
+    expect(find.text('다시 시도'), findsOneWidget);
+    expect(h.unauthorized, 0);
+    expect(h.to('teams'), hasLength(1));
+
+    await tester.tap(find.text('다시 시도'));
+    await tester.pumpAndSettle();
+
+    expect(h.to('teams'), hasLength(2));
+  });
+
+  // AC-13: picking another team reports it; picking the same one does not.
+  testWidgets('AC-13 picking another team closes the sheet and reports it',
+      (tester) async {
+    final h = _Harness(_routes());
+    await h.pump(tester);
+    await _openSelector(tester);
+
+    await tester.tap(find.byKey(TeamSelector.optionKey('t2')));
+    await tester.pumpAndSettle();
+
+    expect(h.selected.map((t) => t.id), ['t2']);
+    expect(h.selected.single.churchName, '사랑교회');
+    expect(find.byKey(TeamSelector.optionKey('t2')), findsNothing);
+  });
+
+  testWidgets('AC-13 picking the current team only closes the sheet',
+      (tester) async {
+    final h = _Harness(_routes());
+    await h.pump(tester);
+    final scoresBefore = h.to('teams/t1/scores').length;
+    await _openSelector(tester);
+
+    await tester.tap(find.byKey(TeamSelector.optionKey('t1')));
+    await tester.pumpAndSettle();
+
+    expect(h.selected, isEmpty);
+    expect(find.byKey(TeamSelector.optionKey('t1')), findsNothing);
+    expect(h.to('teams/t1/scores'), hasLength(scoresBefore));
+  });
+
+  // AC-14: 코드로 팀 합류 opens the join screen.
+  testWidgets('AC-14 the join entry opens JoinTeamScreen with a code field',
+      (tester) async {
+    final h = _Harness(_routes());
+    await h.pump(tester);
+    await _openSelector(tester);
+
+    await tester.tap(find.byKey(TeamSelector.joinOptionKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(JoinTeamScreen), findsOneWidget);
+    expect(find.byKey(JoinTeamForm.codeFieldKey), findsOneWidget);
+    expect(h.to('teams/join'), isEmpty);
+  });
+
+  // AC-15: a successful join closes the screen and reports the team.
+  testWidgets('AC-15 a 201 closes JoinTeamScreen and calls onJoined',
+      (tester) async {
+    final h = _Harness(_routes());
+    await h.pump(tester);
+
+    await _openJoin(tester, 'abc123');
+
+    expect(h.to('teams/join'), hasLength(1));
+    expect(find.byType(JoinTeamScreen), findsNothing);
+    expect(h.joined.map((t) => t.id), ['t2']);
+    expect(h.alreadyMember, 0);
+  });
+
+  // AC-16: 409 closes the screen and hands over to the gate.
+  testWidgets('AC-16 a 409 closes JoinTeamScreen and calls onAlreadyMember',
+      (tester) async {
+    final h = _Harness(_routes(
+      join: (_) async => _json({'detail': '이미 속한 팀입니다.'}, 409),
+    ));
+    await h.pump(tester);
+
+    await _openJoin(tester, 'abc123');
+
+    expect(h.alreadyMember, 1);
+    expect(h.joined, isEmpty);
+    expect(find.byType(JoinTeamScreen), findsNothing);
+  });
+
+  // AC-17: other failures stay on the join screen.
+  testWidgets('AC-17 a 403 keeps JoinTeamScreen open with the detail',
+      (tester) async {
+    final h = _Harness(_routes(
+      join: (_) async => _json(
+          {'detail': '초대 코드가 올바르지 않습니다. 교회 리더에게 확인해 주세요.'}, 403),
+    ));
+    await h.pump(tester);
+
+    await _openJoin(tester, 'wrong');
+
+    expect(find.byType(JoinTeamScreen), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(JoinTeamForm.errorTextKey),
+        matching: find.text('초대 코드가 올바르지 않습니다. 교회 리더에게 확인해 주세요.'),
+        matchRoot: true,
+      ),
+      findsOneWidget,
+    );
+    expect(h.joined, isEmpty);
+    expect(h.alreadyMember, 0);
+    expect(h.unauthorized, 0);
   });
 }

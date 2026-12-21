@@ -3,11 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../data/api_client.dart';
 import '../data/scores_api.dart';
+import '../data/team_api.dart';
 import '../models/score_item.dart';
+import '../models/team_summary.dart';
 import '../services/score_image_cache_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/team_selector.dart';
 import 'conti_tab.dart';
 import 'home_tab.dart';
+import 'join_team_screen.dart';
 
 typedef ScorePrefetcher = Future<void> Function(Iterable<String> urls);
 
@@ -15,16 +19,28 @@ class RootScreen extends StatefulWidget {
   const RootScreen({
     super.key,
     required this.scoresApi,
+    required this.team,
+    required this.teamApi,
     required this.onLogout,
     required this.onUnauthorized,
+    required this.onTeamGone,
+    required this.onTeamSelected,
+    required this.onJoined,
+    required this.onAlreadyMember,
     this.prefetch = ScoreImageCacheService.prefetchUrls,
   });
 
   static const Key logoutButtonKey = Key('root-logout');
 
   final ScoresApi scoresApi;
+  final TeamSummary team;
+  final TeamApi teamApi;
   final Future<void> Function() onLogout;
   final VoidCallback onUnauthorized;
+  final VoidCallback onTeamGone;
+  final ValueChanged<TeamSummary> onTeamSelected;
+  final ValueChanged<TeamSummary> onJoined;
+  final VoidCallback onAlreadyMember;
   final ScorePrefetcher prefetch;
 
   @override
@@ -49,10 +65,33 @@ class _RootScreenState extends State<RootScreen> {
 
   Future<List<ScoreItem>> _load() async {
     try {
-      return await widget.scoresApi.fetchScores();
+      return await widget.scoresApi.fetchScores(teamId: widget.team.id);
     } on ApiException catch (e) {
-      if (e.statusCode == 401 && mounted) widget.onUnauthorized();
+      if (mounted) {
+        if (e.statusCode == 401) {
+          widget.onUnauthorized();
+        } else if (e.statusCode == 404) {
+          widget.onTeamGone();
+        }
+      }
       rethrow;
+    }
+  }
+
+  Future<void> _openJoin() async {
+    final outcome = await Navigator.of(context).push<JoinOutcome>(
+      MaterialPageRoute(
+        builder: (_) => JoinTeamScreen(teamApi: widget.teamApi),
+      ),
+    );
+    if (!mounted) return;
+    switch (outcome) {
+      case JoinedTeam(:final team):
+        widget.onJoined(team);
+      case AlreadyMember():
+        widget.onAlreadyMember();
+      case null:
+        break;
     }
   }
 
@@ -119,9 +158,25 @@ class _RootScreenState extends State<RootScreen> {
         final scores = snapshot.data ?? const <ScoreItem>[];
         _prefetchScoreImages(scores);
         return Scaffold(
-          body: _index == 0
-              ? HomeTab(scores: scores, onRefresh: _refreshScores)
-              : ContiTab(scores: scores, onRefresh: _refreshScores),
+          body: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                TeamSelector(
+                  current: widget.team,
+                  teamApi: widget.teamApi,
+                  onSelected: widget.onTeamSelected,
+                  onJoinRequested: _openJoin,
+                  onUnauthorized: widget.onUnauthorized,
+                ),
+                Expanded(
+                  child: _index == 0
+                      ? HomeTab(scores: scores, onRefresh: _refreshScores)
+                      : ContiTab(scores: scores, onRefresh: _refreshScores),
+                ),
+              ],
+            ),
+          ),
           bottomNavigationBar: Container(
             padding: EdgeInsets.fromLTRB(
               0,

@@ -12,11 +12,11 @@ class ScoresApi {
   final ApiClient _client;
   final TokenStorage? _tokenStorage;
 
-  Future<List<ScoreItem>> fetchScores() async {
+  Future<List<ScoreItem>> fetchScores({required String teamId}) async {
     // Read on every call so a fresh login is picked up.
     final tokens = await _tokenStorage?.read();
     final response = await _client.get(
-      'scores',
+      'teams/${Uri.encodeComponent(teamId)}/scores',
       bearerToken: tokens?.accessToken,
     );
 

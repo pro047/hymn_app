@@ -238,6 +238,45 @@ void main() {
       );
     });
 
+    // AC-14: the join request carries the access token.
+    test('AC-14 adds a Bearer header when bearerToken is given', () async {
+      late http.Request captured;
+      final client = ApiClient(
+        baseUrl: _baseUrl,
+        httpClient: MockClient((request) async {
+          captured = request;
+          return http.Response('{}', 201);
+        }),
+      );
+
+      await client.postJson(
+        'teams/join',
+        {'join_code': 'abc123'},
+        bearerToken: 't',
+      );
+
+      expect(captured.url, Uri.parse('$_baseUrl/teams/join'));
+      expect(captured.headers['authorization'], 'Bearer t');
+      expect(captured.headers['content-type'], startsWith('application/json'));
+      expect(jsonDecode(captured.body), {'join_code': 'abc123'});
+    });
+
+    test('AC-14 a null bearerToken sends no Authorization header', () async {
+      late http.Request captured;
+      final client = ApiClient(
+        baseUrl: _baseUrl,
+        httpClient: MockClient((request) async {
+          captured = request;
+          return http.Response('{}', 200);
+        }),
+      );
+
+      await client.postJson('auth/login', {}, bearerToken: null);
+
+      expect(captured.headers.containsKey('authorization'), isFalse);
+      expect(captured.headers['content-type'], startsWith('application/json'));
+    });
+
     test('a per-call timeout overrides the client timeout', () async {
       final never = Completer<http.Response>();
       final client = ApiClient(

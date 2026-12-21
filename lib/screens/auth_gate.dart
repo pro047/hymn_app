@@ -5,15 +5,25 @@ import 'package:flutter/material.dart';
 import '../data/api_client.dart';
 import '../data/auth_api.dart';
 import '../data/scores_api.dart';
+import '../data/team_api.dart';
+import '../data/team_storage.dart';
 import '../data/token_storage.dart';
 import '../services/score_image_cache_service.dart';
 import 'login_screen.dart';
 import 'root_screen.dart';
+import 'team_gate.dart';
 
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key, this.tokenStorage, this.apiClient, this.prefetch});
+  const AuthGate({
+    super.key,
+    this.tokenStorage,
+    this.apiClient,
+    this.prefetch,
+    this.teamStorage,
+  });
 
   final TokenStorage? tokenStorage;
+  final TeamStorage? teamStorage;
   final ApiClient? apiClient;
   final ScorePrefetcher? prefetch;
 
@@ -25,6 +35,8 @@ enum _AuthStatus { checking, loggedOut, loggedIn }
 
 class _AuthGateState extends State<AuthGate> {
   late final TokenStorage _tokenStorage;
+  late final TeamStorage _teamStorage;
+  late final TeamApi _teamApi;
   late final ScoresApi _scoresApi;
   late final AuthApi _authApi;
 
@@ -37,9 +49,11 @@ class _AuthGateState extends State<AuthGate> {
   void initState() {
     super.initState();
     _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
+    _teamStorage = widget.teamStorage ?? SecureTeamStorage();
     final client = widget.apiClient ?? ApiClient();
     _scoresApi = ScoresApi(client: client, tokenStorage: _tokenStorage);
     _authApi = AuthApi(client: client);
+    _teamApi = TeamApi(client: client, tokenStorage: _tokenStorage);
     _restoreSession();
   }
 
@@ -83,6 +97,11 @@ class _AuthGateState extends State<AuthGate> {
     } catch (e) {
       debugPrint('token clear failed: $e');
     }
+    try {
+      await _teamStorage.clear();
+    } catch (e) {
+      debugPrint('team clear failed: $e');
+    }
 
     _signingOut = false;
     if (mounted) setState(() => _status = _AuthStatus.loggedOut);
@@ -102,9 +121,11 @@ class _AuthGateState extends State<AuthGate> {
           onLoggedIn: _handleLoggedIn,
         );
       case _AuthStatus.loggedIn:
-        return RootScreen(
+        return TeamGate(
           key: ValueKey(_session),
+          teamApi: _teamApi,
           scoresApi: _scoresApi,
+          teamStorage: _teamStorage,
           onLogout: _signOut,
           onUnauthorized: () => unawaited(_signOut()),
           prefetch: widget.prefetch ?? ScoreImageCacheService.prefetchUrls,

@@ -15,7 +15,7 @@ const _baseUrl = 'http://api.test/api';
 
 Future<List<ScoreItem>> _fetchWith(MockClientHandler handler) {
   return http.runWithClient(
-    () => ScoresApi().fetchScores(),
+    () => ScoresApi().fetchScores(teamId: 't1'),
     () => MockClient(handler),
   );
 }
@@ -31,7 +31,8 @@ void main() {
     dotenv.loadFromString(envString: 'SCORES_API_URL=$_baseUrl');
   });
 
-  test('requests SCORES_API_URL/scores without an Authorization header',
+  // AC-5: the list is fetched on the team path, never on plain /scores.
+  test('AC-5 requests SCORES_API_URL/teams/<id>/scores without Authorization',
       () async {
     late http.Request captured;
 
@@ -41,8 +42,23 @@ void main() {
     });
 
     expect(captured.method, 'GET');
-    expect(captured.url, Uri.parse('$_baseUrl/scores'));
+    expect(captured.url, Uri.parse('$_baseUrl/teams/t1/scores'));
     expect(captured.headers.containsKey('authorization'), isFalse);
+  });
+
+  test('AC-5 encodes the team id as a single path segment', () async {
+    late http.Request captured;
+
+    await http.runWithClient(
+      () => ScoresApi().fetchScores(teamId: 'a/b c'),
+      () => MockClient((request) async {
+        captured = request;
+        return _json([]);
+      }),
+    );
+
+    expect(captured.url.pathSegments, ['api', 'teams', 'a/b c', 'scores']);
+    expect(captured.url.path, '/api/teams/a%2Fb%20c/scores');
   });
 
   test('parses a top-level list payload', () async {
@@ -131,22 +147,23 @@ void main() {
         initial: const AuthTokens(accessToken: 'a', refreshToken: 'r'),
       );
 
-      await ScoresApi(client: client, tokenStorage: storage).fetchScores();
+      await ScoresApi(client: client, tokenStorage: storage)
+          .fetchScores(teamId: 't1');
 
       expect(requests, hasLength(1));
-      expect(requests.single.url, Uri.parse('$_baseUrl/scores'));
+      expect(requests.single.url, Uri.parse('$_baseUrl/teams/t1/scores'));
       expect(requests.single.headers['authorization'], 'Bearer a');
     });
 
     test('AC-7 an empty storage sends no Authorization header', () async {
       await ScoresApi(client: client, tokenStorage: FakeTokenStorage())
-          .fetchScores();
+          .fetchScores(teamId: 't1');
 
       expect(requests.single.headers.containsKey('authorization'), isFalse);
     });
 
     test('AC-7 no storage sends no Authorization header', () async {
-      await ScoresApi(client: client).fetchScores();
+      await ScoresApi(client: client).fetchScores(teamId: 't1');
 
       expect(requests.single.headers.containsKey('authorization'), isFalse);
     });
@@ -155,13 +172,13 @@ void main() {
       final storage = FakeTokenStorage();
       final api = ScoresApi(client: client, tokenStorage: storage);
 
-      await api.fetchScores();
+      await api.fetchScores(teamId: 't1');
       await storage
           .write(const AuthTokens(accessToken: 'a1', refreshToken: 'r1'));
-      await api.fetchScores();
+      await api.fetchScores(teamId: 't1');
       await storage
           .write(const AuthTokens(accessToken: 'a2', refreshToken: 'r2'));
-      await api.fetchScores();
+      await api.fetchScores(teamId: 't1');
 
       expect(requests[0].headers.containsKey('authorization'), isFalse);
       expect(requests[1].headers['authorization'], 'Bearer a1');
@@ -181,7 +198,8 @@ void main() {
     );
 
     await expectLater(
-      ScoresApi(client: client, tokenStorage: storage).fetchScores(),
+      ScoresApi(client: client, tokenStorage: storage)
+          .fetchScores(teamId: 't1'),
       throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 401)),
     );
   });

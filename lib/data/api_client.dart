@@ -65,9 +65,13 @@ class ApiClient {
     String path,
     Map<String, Object?> body, {
     Duration? timeout,
+    String? bearerToken,
   }) async {
     final uri = Uri.parse('$_baseUrl/$path');
-    const headers = {'content-type': 'application/json'};
+    final headers = {
+      'content-type': 'application/json',
+      if (bearerToken != null) 'authorization': 'Bearer $bearerToken',
+    };
     final encoded = jsonEncode(body);
     final client = _httpClient;
     final request = client != null
