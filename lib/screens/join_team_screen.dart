@@ -1,0 +1,139 @@
+import 'package:flutter/material.dart';
+
+import '../data/team_api.dart';
+import '../models/team_summary.dart';
+
+sealed class JoinOutcome {
+  const JoinOutcome();
+}
+
+class JoinedTeam extends JoinOutcome {
+  const JoinedTeam(this.team);
+
+  final TeamSummary team;
+}
+
+class AlreadyMember extends JoinOutcome {
+  const AlreadyMember();
+}
+
+class JoinTeamForm extends StatefulWidget {
+  const JoinTeamForm({
+    super.key,
+    required this.teamApi,
+    required this.onJoined,
+    required this.onAlreadyMember,
+  });
+
+  static const Key codeFieldKey = Key('join-code');
+  static const Key submitButtonKey = Key('join-submit');
+  static const Key errorTextKey = Key('join-error');
+
+  final TeamApi teamApi;
+  final ValueChanged<TeamSummary> onJoined;
+  final VoidCallback onAlreadyMember;
+
+  @override
+  State<JoinTeamForm> createState() => _JoinTeamFormState();
+}
+
+class _JoinTeamFormState extends State<JoinTeamForm> {
+  final TextEditingController _controller = TextEditingController();
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+
+    final code = _controller.text;
+    final invalid = validateJoinCode(code);
+    if (invalid != null) {
+      setState(() => _error = invalid);
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+
+    try {
+      final team = await widget.teamApi.join(code);
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      widget.onJoined(team);
+    } on JoinException catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      if (e.alreadyMember) {
+        widget.onAlreadyMember();
+      } else {
+        setState(() => _error = e.message);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final error = _error;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: JoinTeamForm.codeFieldKey,
+          controller: _controller,
+          autocorrect: false,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(labelText: '초대 코드'),
+          onSubmitted: (_) => _submit(),
+        ),
+        if (error != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            error,
+            key: JoinTeamForm.errorTextKey,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ],
+        const SizedBox(height: 16),
+        FilledButton(
+          key: JoinTeamForm.submitButtonKey,
+          onPressed: _submitting ? null : _submit,
+          child: const Text('합류'),
+        ),
+      ],
+    );
+  }
+}
+
+class JoinTeamScreen extends StatelessWidget {
+  const JoinTeamScreen({super.key, required this.teamApi});
+
+  final TeamApi teamApi;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('코드로 팀 합류')),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: JoinTeamForm(
+            teamApi: teamApi,
+            onJoined: (team) =>
+                Navigator.of(context).pop<JoinOutcome>(JoinedTeam(team)),
+            onAlreadyMember: () =>
+                Navigator.of(context).pop<JoinOutcome>(const AlreadyMember()),
+          ),
+        ),
+      ),
+    );
+  }
+}

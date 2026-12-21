@@ -4,14 +4,18 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:hymn_app/data/api_client.dart';
 import 'package:hymn_app/data/scores_api.dart';
+import 'package:hymn_app/data/token_storage.dart';
 import 'package:hymn_app/models/score_item.dart';
+
+import '../support/fake_token_storage.dart';
 
 const _baseUrl = 'http://api.test/api';
 
 Future<List<ScoreItem>> _fetchWith(MockClientHandler handler) {
   return http.runWithClient(
-    () => ScoresApi().fetchScores(),
+    () => ScoresApi().fetchScores(teamId: 't1'),
     () => MockClient(handler),
   );
 }
@@ -27,7 +31,8 @@ void main() {
     dotenv.loadFromString(envString: 'SCORES_API_URL=$_baseUrl');
   });
 
-  test('requests SCORES_API_URL/scores without an Authorization header',
+  // AC-5: the list is fetched on the team path, never on plain /scores.
+  test('AC-5 requests SCORES_API_URL/teams/<id>/scores without Authorization',
       () async {
     late http.Request captured;
 
@@ -37,8 +42,23 @@ void main() {
     });
 
     expect(captured.method, 'GET');
-    expect(captured.url, Uri.parse('$_baseUrl/scores'));
+    expect(captured.url, Uri.parse('$_baseUrl/teams/t1/scores'));
     expect(captured.headers.containsKey('authorization'), isFalse);
+  });
+
+  test('AC-5 encodes the team id as a single path segment', () async {
+    late http.Request captured;
+
+    await http.runWithClient(
+      () => ScoresApi().fetchScores(teamId: 'a/b c'),
+      () => MockClient((request) async {
+        captured = request;
+        return _json([]);
+      }),
+    );
+
+    expect(captured.url.pathSegments, ['api', 'teams', 'a/b c', 'scores']);
+    expect(captured.url.path, '/api/teams/a%2Fb%20c/scores');
   });
 
   test('parses a top-level list payload', () async {
@@ -104,6 +124,83 @@ void main() {
           contains('(401)'),
         ),
       ),
+    );
+  });
+
+  group('AC-7 with an injected TokenStorage', () {
+    late List<http.Request> requests;
+    late ApiClient client;
+
+    setUp(() {
+      requests = [];
+      client = ApiClient(
+        baseUrl: _baseUrl,
+        httpClient: MockClient((request) async {
+          requests.add(request);
+          return _json([]);
+        }),
+      );
+    });
+
+    test('AC-7 sends Authorization: Bearer <access token>', () async {
+      final storage = FakeTokenStorage(
+        initial: const AuthTokens(accessToken: 'a', refreshToken: 'r'),
+      );
+
+      await ScoresApi(client: client, tokenStorage: storage)
+          .fetchScores(teamId: 't1');
+
+      expect(requests, hasLength(1));
+      expect(requests.single.url, Uri.parse('$_baseUrl/teams/t1/scores'));
+      expect(requests.single.headers['authorization'], 'Bearer a');
+    });
+
+    test('AC-7 an empty storage sends no Authorization header', () async {
+      await ScoresApi(client: client, tokenStorage: FakeTokenStorage())
+          .fetchScores(teamId: 't1');
+
+      expect(requests.single.headers.containsKey('authorization'), isFalse);
+    });
+
+    test('AC-7 no storage sends no Authorization header', () async {
+      await ScoresApi(client: client).fetchScores(teamId: 't1');
+
+      expect(requests.single.headers.containsKey('authorization'), isFalse);
+    });
+
+    test('AC-7 reads the storage on every call', () async {
+      final storage = FakeTokenStorage();
+      final api = ScoresApi(client: client, tokenStorage: storage);
+
+      await api.fetchScores(teamId: 't1');
+      await storage
+          .write(const AuthTokens(accessToken: 'a1', refreshToken: 'r1'));
+      await api.fetchScores(teamId: 't1');
+      await storage
+          .write(const AuthTokens(accessToken: 'a2', refreshToken: 'r2'));
+      await api.fetchScores(teamId: 't1');
+
+      expect(requests[0].headers.containsKey('authorization'), isFalse);
+      expect(requests[1].headers['authorization'], 'Bearer a1');
+      expect(requests[2].headers['authorization'], 'Bearer a2');
+    });
+  });
+
+  test('AC-8 a 401 propagates as ApiException with status 401', () async {
+    final client = ApiClient(
+      baseUrl: _baseUrl,
+      httpClient: MockClient(
+        (_) async => http.Response('{"detail":"expired"}', 401),
+      ),
+    );
+    final storage = FakeTokenStorage(
+      initial: const AuthTokens(accessToken: 'a', refreshToken: 'r'),
+    );
+
+    await expectLater(
+      ScoresApi(client: client, tokenStorage: storage)
+          .fetchScores(teamId: 't1'),
+      throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 401)),
     );
   });
 }

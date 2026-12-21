@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:hymn_app/models/score_item.dart';
 import 'package:hymn_app/theme/app_theme.dart';
 import 'package:hymn_app/widgets/score_cached_image.dart';
+import 'package:hymn_app/widgets/score_row.dart';
 
 class ScorePagerScreen extends StatefulWidget {
   final List<ScoreItem> items;
@@ -165,9 +166,11 @@ class __ZoomableScoreImageState extends State<_ZoomableScoreImage> {
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = widget.item.downloadUrl ?? widget.item.fileUrl;
-    if (imageUrl == null || imageUrl.isEmpty) {
-      return const Center(child: Text('악보 이미지를 불러올 수 없습니다'));
+    final imageUrl = widget.item.imageUrl;
+    if (imageUrl == null) {
+      return const Center(
+        child: Text(blankScoreLabel, style: TextStyle(color: Colors.white)),
+      );
     }
 
     return LayoutBuilder(

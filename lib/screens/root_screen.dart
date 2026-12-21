@@ -1,15 +1,47 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../data/api_client.dart';
 import '../data/scores_api.dart';
+import '../data/team_api.dart';
 import '../models/score_item.dart';
+import '../models/team_summary.dart';
 import '../services/score_image_cache_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/team_selector.dart';
 import 'conti_tab.dart';
 import 'home_tab.dart';
+import 'join_team_screen.dart';
+
+typedef ScorePrefetcher = Future<void> Function(Iterable<String> urls);
 
 class RootScreen extends StatefulWidget {
-  const RootScreen({super.key});
+  const RootScreen({
+    super.key,
+    required this.scoresApi,
+    required this.team,
+    required this.teamApi,
+    required this.onLogout,
+    required this.onUnauthorized,
+    required this.onTeamGone,
+    required this.onTeamSelected,
+    required this.onJoined,
+    required this.onAlreadyMember,
+    this.prefetch = ScoreImageCacheService.prefetchUrls,
+  });
+
+  static const Key logoutButtonKey = Key('root-logout');
+
+  final ScoresApi scoresApi;
+  final TeamSummary team;
+  final TeamApi teamApi;
+  final Future<void> Function() onLogout;
+  final VoidCallback onUnauthorized;
+  final VoidCallback onTeamGone;
+  final ValueChanged<TeamSummary> onTeamSelected;
+  final ValueChanged<TeamSummary> onJoined;
+  final VoidCallback onAlreadyMember;
+  final ScorePrefetcher prefetch;
 
   @override
   State<RootScreen> createState() => _RootScreenState();
@@ -19,25 +51,65 @@ class _RootScreenState extends State<RootScreen> {
   int _index = 0;
   late Future<List<ScoreItem>> _scoresFuture;
   String _prefetchedKey = '';
+  bool _loggingOut = false;
 
   @override
   void initState() {
     super.initState();
-    _scoresFuture = ScoresApi().fetchScores();
+    _scoresFuture = _startLoad();
+  }
+
+  // ignore() keeps a failure that lands before FutureBuilder subscribes from
+  // being reported as unhandled; listeners still receive it.
+  Future<List<ScoreItem>> _startLoad() => _load()..ignore();
+
+  Future<List<ScoreItem>> _load() async {
+    try {
+      return await widget.scoresApi.fetchScores(teamId: widget.team.id);
+    } on ApiException catch (e) {
+      if (mounted) {
+        if (e.statusCode == 401) {
+          widget.onUnauthorized();
+        } else if (e.statusCode == 404) {
+          widget.onTeamGone();
+        }
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _openJoin() async {
+    final outcome = await Navigator.of(context).push<JoinOutcome>(
+      MaterialPageRoute(
+        builder: (_) => JoinTeamScreen(teamApi: widget.teamApi),
+      ),
+    );
+    if (!mounted) return;
+    switch (outcome) {
+      case JoinedTeam(:final team):
+        widget.onJoined(team);
+      case AlreadyMember():
+        widget.onAlreadyMember();
+      case null:
+        break;
+    }
+  }
+
+  Future<void> _logout() async {
+    setState(() => _loggingOut = true);
+    await widget.onLogout();
+    if (mounted) setState(() => _loggingOut = false);
   }
 
   Future<void> _refreshScores() async {
     setState(() {
-      _scoresFuture = ScoresApi().fetchScores();
+      _scoresFuture = _startLoad();
     });
     await _scoresFuture;
   }
 
   void _prefetchScoreImages(List<ScoreItem> scores) {
-    final urls = scores
-        .map((item) => item.downloadUrl ?? item.fileUrl ?? '')
-        .where((url) => url.isNotEmpty && _isNetworkUrl(url))
-        .toList();
+    final urls = ScoreImageCacheService.urlsToPrefetch(scores);
 
     final key = urls.join('|');
     if (key.isEmpty || key == _prefetchedKey) {
@@ -45,7 +117,7 @@ class _RootScreenState extends State<RootScreen> {
     }
     _prefetchedKey = key;
 
-    unawaited(ScoreImageCacheService.prefetchUrls(urls));
+    unawaited(widget.prefetch(urls));
   }
 
   @override
@@ -72,7 +144,7 @@ class _RootScreenState extends State<RootScreen> {
                   FilledButton(
                     onPressed: () {
                       setState(() {
-                        _scoresFuture = ScoresApi().fetchScores();
+                        _scoresFuture = _startLoad();
                       });
                     },
                     child: const Text('다시 시도'),
@@ -86,9 +158,25 @@ class _RootScreenState extends State<RootScreen> {
         final scores = snapshot.data ?? const <ScoreItem>[];
         _prefetchScoreImages(scores);
         return Scaffold(
-          body: _index == 0
-              ? HomeTab(scores: scores, onRefresh: _refreshScores)
-              : ContiTab(scores: scores, onRefresh: _refreshScores),
+          body: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                TeamSelector(
+                  current: widget.team,
+                  teamApi: widget.teamApi,
+                  onSelected: widget.onTeamSelected,
+                  onJoinRequested: _openJoin,
+                  onUnauthorized: widget.onUnauthorized,
+                ),
+                Expanded(
+                  child: _index == 0
+                      ? HomeTab(scores: scores, onRefresh: _refreshScores)
+                      : ContiTab(scores: scores, onRefresh: _refreshScores),
+                ),
+              ],
+            ),
+          ),
           bottomNavigationBar: Container(
             padding: EdgeInsets.fromLTRB(
               0,
@@ -113,16 +201,19 @@ class _RootScreenState extends State<RootScreen> {
                   isActive: _index == 1,
                   onTap: () => setState(() => _index = 1),
                 ),
+                IconButton(
+                  key: RootScreen.logoutButtonKey,
+                  tooltip: '로그아웃',
+                  icon: const Icon(Icons.logout_rounded),
+                  color: AppColors.muted,
+                  onPressed: _loggingOut ? null : _logout,
+                ),
               ],
             ),
           ),
         );
       },
     );
-  }
-
-  bool _isNetworkUrl(String value) {
-    return value.startsWith('http://') || value.startsWith('https://');
   }
 }
 
