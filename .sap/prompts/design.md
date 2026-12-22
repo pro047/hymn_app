@@ -1,8 +1,9 @@
 ### 이번 과제
 
-기능 PRD `docs/prd/f-2-team-pick.md` 가 정본이다(셸이 본문을 주입한다). 수용 기준 ID(AC-1 ~ AC-19)를 그대로 ACCEPTANCE_IDS 로 쓴다.
+기능 PRD `docs/prd/f-3-token-refresh.md` 가 정본이다(셸이 본문을 주입한다). 수용 기준 ID(AC-1 ~ AC-12)를 그대로 ACCEPTANCE_IDS 로 쓴다.
 AC-6(dev 백엔드 실물 확인)은 파이프라인 안에서 확인할 수 없다 — `[사실]` 줄로 적는다.
-이 브랜치에는 F-1(`docs/prd/f-1-login.md`, 구현 `b209770`)이 이미 있다. F-1 의 동작은 F-2 PRD 가 바꾸는 곳(`GET /scores` → `GET /teams/{team_id}/scores`)만 바뀐다. F-1 설계 게이트에서 사람이 답한 결정(로그아웃 때 서버 `POST /auth/logout` 호출 · 실패해도 기기 토큰 삭제 · 목록 401 때도 서버 로그아웃 · 앱 입력 검사 · `detail` 이 문자열이 아닌 4xx 는 "이메일 또는 비밀번호를 확인해 주세요" · 5xx 는 "서버에 연결할 수 없습니다" · 빈 자리 "악보 없음")은 그대로다
+PRD 10절의 미결 3개는 각각 `[결정]` 줄로 올린다.
+F-1(`docs/prd/f-1-login.md`) · F-2(`docs/prd/f-2-team-pick.md`)는 이미 구현돼 있다. 두 PRD 10절의 결정은 그대로다. 바뀌는 것은 하나 — 목록 401 에서 곧바로 로그아웃하던 것이 갱신을 먼저 시도하고 거절됐을 때만 로그아웃한다.
 
 ### 이 저장소
 
