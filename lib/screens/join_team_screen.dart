@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/team_api.dart';
 import '../models/team_summary.dart';
+import '../widgets/labeled_text_field.dart';
 
 sealed class JoinOutcome {
   const JoinOutcome();
@@ -94,12 +95,12 @@ class _JoinTeamFormState extends State<JoinTeamForm> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          key: JoinTeamForm.codeFieldKey,
+        LabeledTextField(
+          label: '초대 코드',
+          fieldKey: JoinTeamForm.codeFieldKey,
           controller: _controller,
           autocorrect: false,
           textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(labelText: '초대 코드'),
           onSubmitted: (_) => _submit(),
         ),
         if (error != null) ...[

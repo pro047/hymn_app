@@ -327,7 +327,8 @@ void main() {
     _expectNoPlainScores(server);
   });
 
-  // AC-3: two teams -> pick screen with "교회 · 팀" rows, no list request.
+  // AC-3 (F-5 AC-5): two teams -> pick screen grouped by church, no list
+  // request.
   testWidgets('AC-3 login with two teams shows the pick screen',
       (tester) async {
     final tokens = FakeTokenStorage();
@@ -339,8 +340,22 @@ void main() {
 
     expect(_pickScreen, findsOneWidget);
     expect(_rootScreen, findsNothing);
-    expect(find.text('은혜교회 · 찬양팀'), findsOneWidget);
-    expect(find.text('사랑교회 · 청년부'), findsOneWidget);
+    expect(find.text('은혜교회'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(TeamPickScreen.optionKey('t1')),
+        matching: find.text('찬양팀'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('사랑교회'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(TeamPickScreen.optionKey('t2')),
+        matching: find.text('청년부'),
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(TeamPickScreen.optionKey('t1')), findsOneWidget);
     expect(find.byKey(TeamPickScreen.optionKey('t2')), findsOneWidget);
     expect(server.teamScores, isEmpty);

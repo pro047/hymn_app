@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../data/api_client.dart';
 import '../data/team_api.dart';
 import '../models/team_summary.dart';
+import '../theme/app_theme.dart';
+import 'church_team_groups.dart';
 
 enum _SheetAction { join, unauthorized }
 
@@ -30,6 +32,11 @@ class TeamSelector extends StatelessWidget {
     // Result: a TeamSummary (other team), a _SheetAction, or null (closed).
     final result = await showModalBottomSheet<Object>(
       context: context,
+      backgroundColor: AppColors.card,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppRadius.panel.topLeft),
+      ),
       builder: (_) => _TeamSheet(current: current, teamApi: teamApi),
     );
     switch (result) {
@@ -138,21 +145,29 @@ class _TeamSheetState extends State<_TeamSheet> {
           final teams = snapshot.data ?? const <TeamSummary>[];
           return ListView(
             shrinkWrap: true,
+            padding: const EdgeInsets.only(top: 20, bottom: 8),
             children: [
-              for (final team in teams)
-                ListTile(
-                  key: TeamSelector.optionKey(team.id),
-                  title: Text(teamLabel(team)),
-                  trailing: team.id == widget.current.id
-                      ? const Icon(Icons.check_rounded)
-                      : null,
-                  onTap: () => Navigator.of(context)
-                      .pop(team.id == widget.current.id ? null : team),
+              if (teams.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: ChurchTeamGroups(
+                    teams: teams,
+                    rowKey: TeamSelector.optionKey,
+                    currentTeamId: widget.current.id,
+                    onTap: (team) => Navigator.of(context)
+                        .pop(team.id == widget.current.id ? null : team),
+                  ),
                 ),
+                const SizedBox(height: 16),
+                const Divider(height: 1, thickness: 1, color: AppColors.line),
+              ],
               ListTile(
                 key: TeamSelector.joinOptionKey,
+                minTileHeight: 56,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20),
                 leading: const Icon(Icons.add_rounded),
-                title: const Text('코드로 팀 합류'),
+                title: Text('코드로 팀 합류',
+                    style: Theme.of(context).textTheme.bodyMedium),
                 onTap: () => Navigator.of(context).pop(_SheetAction.join),
               ),
             ],

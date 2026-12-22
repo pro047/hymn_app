@@ -301,10 +301,11 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(TeamSelector.optionKey('t2')),
-        matching: find.text('사랑교회 · 청년부'),
+        matching: find.text('청년부'),
       ),
       findsOneWidget,
     );
+    expect(find.text('사랑교회'), findsOneWidget);
   });
 
   testWidgets('AC-12 a 401 in the sheet closes it and calls onUnauthorized',
