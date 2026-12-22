@@ -174,6 +174,7 @@ class _TeamGateState extends State<TeamGate> {
           onJoined: _enter,
           onAlreadyMember: _alreadyMember,
           onLogout: widget.onLogout,
+          onUnauthorized: widget.onUnauthorized,
         );
       case _GateState.pick:
         return TeamPickScreen(teams: _teams, onPicked: _enter);

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../models/team_summary.dart';
 import 'api_client.dart';
 import 'auth_api.dart';
+import 'auth_session.dart';
 import 'token_storage.dart';
 
 const String alreadyMemberMessage = '이미 속한 팀입니다.';
@@ -31,7 +32,11 @@ List<TeamSummary> parseTeams(String body) {
 }
 
 class JoinException implements Exception {
-  const JoinException(this.message, {this.alreadyMember = false});
+  const JoinException(
+    this.message, {
+    this.alreadyMember = false,
+    this.sessionEnded = false,
+  });
 
   /// Shown verbatim.
   final String message;
@@ -39,26 +44,28 @@ class JoinException implements Exception {
   /// True only for a 409.
   final bool alreadyMember;
 
+  /// True only for a 401 that a refresh could not recover.
+  final bool sessionEnded;
+
   @override
   String toString() => 'JoinException: $message';
 }
 
 class TeamApi {
-  TeamApi({ApiClient? client, TokenStorage? tokenStorage})
-      : _client = client ?? ApiClient(),
-        _tokenStorage = tokenStorage;
+  /// [client] and [tokenStorage] are ignored when [session] is given.
+  TeamApi({
+    ApiClient? client,
+    TokenStorage? tokenStorage,
+    AuthSession? session,
+  }) : _session = session ??
+            AuthSession(client: client, tokenStorage: tokenStorage);
 
-  final ApiClient _client;
-  final TokenStorage? _tokenStorage;
+  final AuthSession _session;
 
-  /// ApiException (incl. 401), ClientException and FormatException propagate.
+  /// ApiException (incl. 401), SessionUnavailableException, ClientException
+  /// and FormatException propagate.
   Future<List<TeamSummary>> fetchTeams() async {
-    // Read on every call so a fresh login is picked up.
-    final tokens = await _tokenStorage?.read();
-    final response = await _client.get(
-      'teams',
-      bearerToken: tokens?.accessToken,
-    );
+    final response = await _session.get('teams');
     return parseTeams(utf8.decode(response.bodyBytes, allowMalformed: true));
   }
 
@@ -66,11 +73,9 @@ class TeamApi {
   /// Every failure surfaces as [JoinException].
   Future<TeamSummary> join(String code) async {
     try {
-      final tokens = await _tokenStorage?.read();
-      final response = await _client.postJson(
+      final response = await _session.postJson(
         'teams/join',
         {'join_code': code},
-        bearerToken: tokens?.accessToken,
       );
       final payload = jsonDecode(
         utf8.decode(response.bodyBytes, allowMalformed: true),
@@ -83,7 +88,12 @@ class TeamApi {
       if (e.statusCode == 409) {
         throw const JoinException(alreadyMemberMessage, alreadyMember: true);
       }
-      throw JoinException(loginErrorMessage(e.statusCode, e.body));
+      throw JoinException(
+        loginErrorMessage(e.statusCode, e.body),
+        sessionEnded: e.statusCode == 401,
+      );
+    } on SessionUnavailableException {
+      throw const JoinException(networkErrorMessage);
     } on http.ClientException {
       throw const JoinException(networkErrorMessage);
     } on TimeoutException {

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:hymn_app/data/api_client.dart';
+import 'package:hymn_app/data/auth_session.dart';
 import 'package:hymn_app/data/team_api.dart';
 import 'package:hymn_app/data/token_storage.dart';
 import 'package:hymn_app/models/team_summary.dart';
@@ -276,7 +277,10 @@ void main() {
           r.api().join('abc123'),
           throwsA(isA<JoinException>()
               .having((e) => e.message, 'message', message)
-              .having((e) => e.alreadyMember, 'alreadyMember', isFalse)),
+              .having((e) => e.alreadyMember, 'alreadyMember', isFalse)
+              // F-3 AC-7: only a settled 401 means the session is over.
+              .having((e) => e.sessionEnded, 'sessionEnded',
+                  name == '401 detail')),
         );
       });
     });
@@ -314,6 +318,112 @@ void main() {
         throwsA(isA<JoinException>()
             .having((e) => e.message, 'message', '서버에 연결할 수 없습니다')),
       );
+    });
+  });
+
+  group('F-3 refresh and retry', () {
+    /// Accepts only Bearer a2 on data paths; [refresh] answers auth/refresh.
+    _Recorder expired({
+      required http.Response Function() ok,
+      Future<http.Response> Function()? refresh,
+    }) =>
+        _Recorder((request) async {
+          if (request.url.path == '/api/auth/refresh') {
+            return refresh == null
+                ? _json({'access_token': 'a2', 'refresh_token': 'r2'})
+                : await refresh();
+          }
+          return request.headers['authorization'] == 'Bearer a2'
+              ? ok()
+              : _json({'detail': '토큰이 만료되었습니다.'}, 401);
+        });
+
+    List<String> sent(_Recorder r) => [
+          for (final q in r.requests)
+            '${q.method} ${q.url.path} ${q.headers['authorization'] ?? '-'}',
+        ];
+
+    test('AC-3 fetchTeams refreshes and retries', () async {
+      final r = expired(ok: () => _json([_t1Json, _t2Json]));
+
+      final teams = await r.api().fetchTeams();
+
+      expect(teams.map((t) => t.id), ['t1', 't2']);
+      expect(sent(r), [
+        'GET /api/teams Bearer a',
+        'POST /api/auth/refresh -',
+        'GET /api/teams Bearer a2',
+      ]);
+    });
+
+    test('AC-3 join refreshes and resends the same code', () async {
+      final r = expired(ok: () => _json(_t2Json, 201));
+
+      expect(await r.api().join(' AbC123 '), _t2);
+      expect(sent(r), [
+        'POST /api/teams/join Bearer a',
+        'POST /api/auth/refresh -',
+        'POST /api/teams/join Bearer a2',
+      ]);
+      expect(jsonDecode(r.requests.first.body), {'join_code': ' AbC123 '});
+      expect(jsonDecode(r.requests.last.body), {'join_code': ' AbC123 '});
+    });
+
+    test('AC-3 a 409 on the retried join is still alreadyMember', () async {
+      final r = expired(ok: () => _json({'detail': '이미 속한 팀입니다.'}, 409));
+
+      await expectLater(
+        r.api().join('abc123'),
+        throwsA(isA<JoinException>()
+            .having((e) => e.alreadyMember, 'alreadyMember', isTrue)
+            .having((e) => e.sessionEnded, 'sessionEnded', isFalse)),
+      );
+    });
+
+    test('AC-7 join with a rejected refresh -> sessionEnded', () async {
+      final r = expired(
+        ok: () => _json(_t2Json, 201),
+        refresh: () async => _json({'detail': 'rejected'}, 401),
+      );
+
+      await expectLater(
+        r.api().join('abc123'),
+        throwsA(isA<JoinException>()
+            .having((e) => e.sessionEnded, 'sessionEnded', isTrue)
+            .having((e) => e.alreadyMember, 'alreadyMember', isFalse)),
+      );
+      expect(sent(r), [
+        'POST /api/teams/join Bearer a',
+        'POST /api/auth/refresh -',
+      ]);
+    });
+
+    final passing = <String, Future<http.Response> Function()>{
+      '500': () async => http.Response('boom', 500),
+      '429': () async => _json({'detail': '요청이 너무 많습니다.'}, 429),
+      'ClientException': () async => throw http.ClientException('offline'),
+    };
+    passing.forEach((name, refresh) {
+      test('AC-9 join with refresh $name -> 서버에 연결할 수 없습니다', () async {
+        final r = expired(ok: () => _json(_t2Json, 201), refresh: refresh);
+
+        await expectLater(
+          r.api().join('abc123'),
+          throwsA(isA<JoinException>()
+              .having((e) => e.message, 'message', '서버에 연결할 수 없습니다')
+              .having((e) => e.sessionEnded, 'sessionEnded', isFalse)
+              .having((e) => e.alreadyMember, 'alreadyMember', isFalse)),
+        );
+      });
+
+      test('AC-9 fetchTeams with refresh $name is not a 401', () async {
+        final r = expired(ok: () => _json([]), refresh: refresh);
+
+        await expectLater(
+          r.api().fetchTeams(),
+          throwsA(isA<SessionUnavailableException>()),
+        );
+      });
     });
   });
 }

@@ -17,12 +17,17 @@ class AlreadyMember extends JoinOutcome {
   const AlreadyMember();
 }
 
+class JoinSessionEnded extends JoinOutcome {
+  const JoinSessionEnded();
+}
+
 class JoinTeamForm extends StatefulWidget {
   const JoinTeamForm({
     super.key,
     required this.teamApi,
     required this.onJoined,
     required this.onAlreadyMember,
+    required this.onUnauthorized,
   });
 
   static const Key codeFieldKey = Key('join-code');
@@ -32,6 +37,7 @@ class JoinTeamForm extends StatefulWidget {
   final TeamApi teamApi;
   final ValueChanged<TeamSummary> onJoined;
   final VoidCallback onAlreadyMember;
+  final VoidCallback onUnauthorized;
 
   @override
   State<JoinTeamForm> createState() => _JoinTeamFormState();
@@ -71,7 +77,9 @@ class _JoinTeamFormState extends State<JoinTeamForm> {
     } on JoinException catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);
-      if (e.alreadyMember) {
+      if (e.sessionEnded) {
+        widget.onUnauthorized();
+      } else if (e.alreadyMember) {
         widget.onAlreadyMember();
       } else {
         setState(() => _error = e.message);
@@ -131,6 +139,9 @@ class JoinTeamScreen extends StatelessWidget {
                 Navigator.of(context).pop<JoinOutcome>(JoinedTeam(team)),
             onAlreadyMember: () =>
                 Navigator.of(context).pop<JoinOutcome>(const AlreadyMember()),
+            // Pop first, or this screen stays on top of the login screen.
+            onUnauthorized: () => Navigator.of(context)
+                .pop<JoinOutcome>(const JoinSessionEnded()),
           ),
         ),
       ),

@@ -40,11 +40,33 @@ http.Response _loginOk() => _json({
       'user': {'id': 'u1', 'email': 'manual@test.com'},
     });
 
+http.Response _expired() => _json({'detail': 'token expired'}, 401);
+
+http.Response _refreshed() => _json({
+      'access_token': 'a2',
+      'refresh_token': 'r2',
+      'token_type': 'bearer',
+      'expires_in': 3600,
+    });
+
+/// 200 with [payload] for Bearer a2 only; every other token is expired.
+_Handler _onlyA2(Object payload) => (request) async =>
+    request.headers['authorization'] == 'Bearer a2'
+        ? _json(payload)
+        : _expired();
+
 /// Fake server: routes by path and records every request.
+/// POST /auth/refresh is rejected (401) unless [refresh] says otherwise.
 /// GET /teams answers [t1] by default; [scores] serves /teams/t1/scores.
 class _Server {
-  _Server({_Handler? scores, _Handler? teams, _Handler? login, _Handler? logout})
-      : scores = scores ?? ((_) async => _json([])),
+  _Server({
+    _Handler? scores,
+    _Handler? teams,
+    _Handler? login,
+    _Handler? logout,
+    _Handler? refresh,
+  })  : refresh = refresh ?? ((_) async => _expired()),
+        scores = scores ?? ((_) async => _json([])),
         teams = teams ?? ((_) async => _json([_t1.toJson()])),
         login = login ?? ((_) async => _loginOk()),
         logout = logout ?? ((_) async => http.Response('', 204));
@@ -53,6 +75,7 @@ class _Server {
   final _Handler teams;
   final _Handler login;
   final _Handler logout;
+  final _Handler refresh;
   final List<http.Request> requests = [];
 
   List<http.Request> to(String path) =>
@@ -71,6 +94,8 @@ class _Server {
               return login(request);
             case '/api/auth/logout':
               return logout(request);
+            case '/api/auth/refresh':
+              return refresh(request);
           }
           return Future.value(http.Response('not found', 404));
         }),
@@ -201,6 +226,12 @@ void main() {
       {'refresh_token': 'r'},
     );
     expect(server.to('teams/t1/scores'), hasLength(1));
+    // F-3 AC-7: logged out only after one rejected refresh.
+    expect(server.to('auth/refresh'), hasLength(1));
+    expect(
+      jsonDecode(server.to('auth/refresh').single.body),
+      {'refresh_token': 'r'},
+    );
   });
 
   testWidgets('AC-8 401 still logs out when the server logout fails',
@@ -343,5 +374,172 @@ void main() {
     expect(_rootScreen, findsOneWidget);
     expect(server.to('teams/t1/scores'), hasLength(2));
     expect(storage.current, _tokens);
+  });
+
+  group('F-3 staying logged in', () {
+    const newTokens = AuthTokens(accessToken: 'a2', refreshToken: 'r2');
+
+    List<String> paths(_Server server) =>
+        server.requests.map((r) => r.url.path).toList();
+
+    testWidgets('AC-1 an expired token on the score list is refreshed silently',
+        (tester) async {
+      final storage = FakeTokenStorage(initial: _tokens);
+      final server = _Server(
+        scores: _onlyA2([]),
+        refresh: (_) async => _refreshed(),
+      );
+
+      await _pumpApp(tester, storage, server,
+          teamStorage: FakeTeamStorage(initial: _t1));
+
+      expect(_loginScreen, findsNothing);
+      expect(_rootScreen, findsOneWidget);
+      expect(find.byKey(RootScreen.logoutButtonKey), findsOneWidget);
+      expect(paths(server), [
+        '/api/teams/t1/scores',
+        '/api/auth/refresh',
+        '/api/teams/t1/scores',
+      ]);
+      expect(storage.current, newTokens);
+    });
+
+    testWidgets('AC-1 an expired token on the team list is refreshed silently',
+        (tester) async {
+      final storage = FakeTokenStorage(initial: _tokens);
+      final server = _Server(
+        teams: _onlyA2([_t1.toJson()]),
+        scores: _onlyA2([]),
+        refresh: (_) async => _refreshed(),
+      );
+
+      await _pumpApp(tester, storage, server);
+
+      expect(_loginScreen, findsNothing);
+      expect(find.byKey(RootScreen.logoutButtonKey), findsOneWidget);
+      expect(paths(server), [
+        '/api/teams',
+        '/api/auth/refresh',
+        '/api/teams',
+        '/api/teams/t1/scores',
+      ]);
+    });
+
+    // Decided: a pair that cannot be stored ends the session right away, and
+    // the server logout must revoke the new pair, not the used one.
+    testWidgets('AC-2 a failed token write logs out and revokes r2',
+        (tester) async {
+      final storage = FakeTokenStorage(initial: _tokens, failWrite: true);
+      final teams = FakeTeamStorage(initial: _t1);
+      final server = _Server(
+        scores: _onlyA2([]),
+        refresh: (_) async => _refreshed(),
+      );
+
+      await _pumpApp(tester, storage, server, teamStorage: teams);
+
+      _expectLoggedOut(storage, teams);
+      expect(server.to('teams/t1/scores'), hasLength(1));
+      expect(server.to('auth/refresh'), hasLength(1));
+      expect(server.to('auth/logout'), hasLength(1));
+      expect(jsonDecode(server.to('auth/logout').single.body),
+          {'refresh_token': 'r2'});
+    });
+
+    testWidgets('AC-4 a 401 on the retry logs out without a second refresh',
+        (tester) async {
+      final storage = FakeTokenStorage(initial: _tokens);
+      final teams = FakeTeamStorage(initial: _t1);
+      final server = _Server(
+        scores: (_) async => _expired(),
+        refresh: (_) async => _refreshed(),
+      );
+
+      await _pumpApp(tester, storage, server, teamStorage: teams);
+
+      _expectLoggedOut(storage, teams);
+      expect(server.to('teams/t1/scores'), hasLength(2));
+      expect(server.to('auth/refresh'), hasLength(1));
+      expect(server.to('auth/logout'), hasLength(1));
+    });
+
+    testWidgets('AC-7 an empty refresh token logs out without a refresh',
+        (tester) async {
+      final storage = FakeTokenStorage(
+        initial: const AuthTokens(accessToken: 'a', refreshToken: ''),
+      );
+      final teams = FakeTeamStorage(initial: _t1);
+      final server = _Server(scores: (_) async => _expired());
+
+      await _pumpApp(tester, storage, server, teamStorage: teams);
+
+      _expectLoggedOut(storage, teams);
+      expect(server.to('auth/refresh'), isEmpty);
+    });
+
+    final passing = <String, _Handler>{
+      'ClientException': (_) async => throw http.ClientException('offline'),
+      'no answer': (_) => Completer<http.Response>().future,
+      '500': (_) async => http.Response('boom', 500),
+      '429': (_) async => _json({'detail': '요청이 너무 많습니다.'}, 429),
+      '200 without a pair': (_) async => _json({'ok': true}),
+    };
+    passing.forEach((name, failure) {
+      testWidgets('AC-9 AC-10 refresh $name keeps the login; 다시 시도 recovers',
+          (tester) async {
+        var refresh = failure;
+        final storage = FakeTokenStorage(initial: _tokens);
+        final teams = FakeTeamStorage(initial: _t1);
+        final server = _Server(
+          scores: _onlyA2([]),
+          refresh: (request) => refresh(request),
+        );
+
+        await _pumpApp(tester, storage, server, teamStorage: teams);
+
+        expect(find.text('악보를 불러오지 못했어요'), findsOneWidget);
+        expect(find.text('다시 시도'), findsOneWidget);
+        expect(_loginScreen, findsNothing);
+        expect(storage.current, _tokens);
+        expect(teams.current, _t1);
+        expect(server.to('auth/logout'), isEmpty);
+        expect(server.to('teams/t1/scores'), hasLength(1));
+
+        refresh = (_) async => _refreshed();
+        await tester.tap(find.text('다시 시도'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('악보를 불러오지 못했어요'), findsNothing);
+        expect(find.byKey(RootScreen.logoutButtonKey), findsOneWidget);
+        expect(server.to('auth/refresh'), hasLength(2));
+        expect(storage.current, newTokens);
+      });
+    });
+
+    // The gate must reopen the session on login, or this 401 is never settled.
+    testWidgets('AC-12 a login after a logout can refresh again',
+        (tester) async {
+      var expired = false;
+      final storage = FakeTokenStorage(initial: _tokens);
+      final server = _Server(
+        scores: (request) async =>
+            expired ? await _onlyA2([])(request) : _json([]),
+        refresh: (_) async => _refreshed(),
+      );
+      await _pumpApp(tester, storage, server);
+      await _tapLogout(tester);
+      expired = true;
+
+      await tester.enterText(
+          find.byKey(LoginScreen.emailFieldKey), 'manual@test.com');
+      await tester.enterText(
+          find.byKey(LoginScreen.passwordFieldKey), 'password1');
+      await tester.tap(find.byKey(LoginScreen.submitButtonKey));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(RootScreen.logoutButtonKey), findsOneWidget);
+      expect(server.to('auth/refresh'), hasLength(1));
+      expect(storage.current, newTokens);
+    });
   });
 }

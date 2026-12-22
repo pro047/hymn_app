@@ -51,6 +51,7 @@ class _FormHarness {
   final List<http.Request> requests = [];
   final List<TeamSummary> joined = [];
   int alreadyMember = 0;
+  int unauthorized = 0;
 
   Future<void> pump(WidgetTester tester) async {
     await tester.pumpWidget(
@@ -60,6 +61,7 @@ class _FormHarness {
             teamApi: _api(requests, handler),
             onJoined: joined.add,
             onAlreadyMember: () => alreadyMember++,
+            onUnauthorized: () => unauthorized++,
           ),
         ),
       ),
@@ -210,10 +212,6 @@ void main() {
       (_) async => _json({'detail': '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.'}, 429),
       '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
     ),
-    '401': (
-      (_) async => _json({'detail': '토큰이 만료되었습니다.'}, 401),
-      '토큰이 만료되었습니다.',
-    ),
     '422': (
       (_) async => _json({
             'detail': [
@@ -241,8 +239,42 @@ void main() {
       expect(find.byKey(JoinTeamForm.codeFieldKey), findsOneWidget);
       expect(h.joined, isEmpty);
       expect(h.alreadyMember, 0);
+      expect(h.unauthorized, 0);
       expect(h.requests, hasLength(1));
     });
+  });
+
+  // Changed by F-3 AC-7: the 401 case above used to show its detail.
+  testWidgets('F-3 AC-7 a 401 with a rejected refresh calls onUnauthorized',
+      (tester) async {
+    final h = _FormHarness(
+        (_) async => _json({'detail': '토큰이 만료되었습니다.'}, 401));
+    await h.pump(tester);
+
+    await h.submit(tester, 'abc123');
+
+    expect(h.unauthorized, 1);
+    expect(find.byKey(JoinTeamForm.errorTextKey), findsNothing);
+    expect(h.joined, isEmpty);
+    expect(h.alreadyMember, 0);
+    expect(h.requests.map((r) => r.url.path),
+        ['/api/teams/join', '/api/auth/refresh']);
+  });
+
+  testWidgets('F-3 AC-9 a 401 with a failed refresh shows the network message',
+      (tester) async {
+    final h = _FormHarness((request) async =>
+        request.url.path == '/api/auth/refresh'
+            ? http.Response('boom', 500)
+            : _json({'detail': '토큰이 만료되었습니다.'}, 401));
+    await h.pump(tester);
+
+    await h.submit(tester, 'abc123');
+
+    expect(_error('서버에 연결할 수 없습니다'), findsOneWidget);
+    expect(h.unauthorized, 0);
+    expect(h.requests, hasLength(2));
+    expect(_submitButton(tester).onPressed, isNotNull);
   });
 
   testWidgets('AC-17 the button is enabled again after a failure',
@@ -317,6 +349,20 @@ void main() {
       expect(find.byType(JoinTeamScreen), findsNothing);
       expect(outcomes, hasLength(1));
       expect(outcomes.single, isA<AlreadyMember>());
+    });
+
+    testWidgets('F-3 AC-7 a settled 401 pops JoinSessionEnded',
+        (tester) async {
+      final outcomes = await pumpScreen(
+          tester, (_) async => _json({'detail': '토큰이 만료되었습니다.'}, 401));
+
+      await tester.enterText(find.byKey(JoinTeamForm.codeFieldKey), 'abc123');
+      await tester.tap(find.byKey(JoinTeamForm.submitButtonKey));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(JoinTeamScreen), findsNothing);
+      expect(outcomes, hasLength(1));
+      expect(outcomes.single, isA<JoinSessionEnded>());
     });
 
     testWidgets('AC-17 a 403 keeps the screen open', (tester) async {

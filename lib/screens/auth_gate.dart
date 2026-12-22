@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/api_client.dart';
 import '../data/auth_api.dart';
+import '../data/auth_session.dart';
 import '../data/scores_api.dart';
 import '../data/team_api.dart';
 import '../data/team_storage.dart';
@@ -39,6 +40,8 @@ class _AuthGateState extends State<AuthGate> {
   late final TeamApi _teamApi;
   late final ScoresApi _scoresApi;
   late final AuthApi _authApi;
+  // One for both APIs so that concurrent 401s share a single refresh.
+  late final AuthSession _authSession;
 
   _AuthStatus _status = _AuthStatus.checking;
   // Bumped on every login so the list state is rebuilt from scratch.
@@ -51,9 +54,10 @@ class _AuthGateState extends State<AuthGate> {
     _tokenStorage = widget.tokenStorage ?? SecureTokenStorage();
     _teamStorage = widget.teamStorage ?? SecureTeamStorage();
     final client = widget.apiClient ?? ApiClient();
-    _scoresApi = ScoresApi(client: client, tokenStorage: _tokenStorage);
+    _authSession = AuthSession(client: client, tokenStorage: _tokenStorage);
+    _scoresApi = ScoresApi(session: _authSession);
     _authApi = AuthApi(client: client);
-    _teamApi = TeamApi(client: client, tokenStorage: _tokenStorage);
+    _teamApi = TeamApi(session: _authSession);
     _restoreSession();
   }
 
@@ -76,6 +80,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   void _handleLoggedIn() {
+    _authSession.open();
     setState(() {
       _session++;
       _status = _AuthStatus.loggedIn;
@@ -88,7 +93,8 @@ class _AuthGateState extends State<AuthGate> {
     if (_signingOut) return;
     _signingOut = true;
 
-    final tokens = await _readTokens();
+    // Closing first keeps a refresh in flight from storing tokens afterwards.
+    final tokens = await _authSession.close();
     if (tokens != null) {
       await _authApi.logout(refreshToken: tokens.refreshToken);
     }

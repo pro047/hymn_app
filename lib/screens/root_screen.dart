@@ -90,6 +90,8 @@ class _RootScreenState extends State<RootScreen> {
         widget.onJoined(team);
       case AlreadyMember():
         widget.onAlreadyMember();
+      case JoinSessionEnded():
+        widget.onUnauthorized();
       case null:
         break;
     }
