@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -60,9 +61,19 @@ http.Response _loginOk() => _json({
       'user': {'id': 'u1', 'email': 'manual@test.com'},
     });
 
+http.Response _expired() => _json({'detail': 'token expired'}, 401);
+
+http.Response _refreshed() => _json({
+      'access_token': 'a2',
+      'refresh_token': 'r2',
+      'token_type': 'bearer',
+      'expires_in': 3600,
+    });
+
 final _teamScoresPath = RegExp(r'^/api/teams/([^/]+)/scores$');
 
 /// Fake server: routes by path and records every request.
+/// POST /auth/refresh is rejected (401) unless [refresh] says otherwise.
 class _Server {
   _Server({
     _Handler? teams,
@@ -70,7 +81,9 @@ class _Server {
     Map<String, _Handler>? scores,
     _Handler? login,
     _Handler? logout,
-  })  : teams = teams ?? ((_) async => _teams([_t1])),
+    _Handler? refresh,
+  })  : refresh = refresh ?? ((_) async => _expired()),
+        teams = teams ?? ((_) async => _teams([_t1])),
         join = join ?? ((_) async => _json(_t2.toJson(), 201)),
         scores = scores ?? const {},
         login = login ?? ((_) async => _loginOk()),
@@ -83,6 +96,7 @@ class _Server {
   final Map<String, _Handler> scores;
   final _Handler login;
   final _Handler logout;
+  final _Handler refresh;
   final List<http.Request> requests = [];
 
   List<http.Request> to(String path) =>
@@ -106,6 +120,8 @@ class _Server {
               return login(request);
             case '/api/auth/logout':
               return logout(request);
+            case '/api/auth/refresh':
+              return refresh(request);
           }
           final match = _teamScoresPath.firstMatch(path);
           if (match != null) {
@@ -243,6 +259,7 @@ void main() {
     await _pumpApp(tester, tokens: tokens, teams: teams, server: server);
 
     expect(server.to('teams'), hasLength(1));
+    expect(server.to('auth/refresh'), hasLength(1));
     expect(server.to('auth/logout'), hasLength(1));
     expect(jsonDecode(server.to('auth/logout').single.body),
         {'refresh_token': 'r'});
@@ -684,6 +701,7 @@ void main() {
 
     await _openSelector(tester);
 
+    expect(server.to('auth/refresh'), hasLength(1));
     expect(server.to('auth/logout'), hasLength(1));
     expect(tokens.current, isNull);
     expect(teams.current, isNull);
@@ -856,7 +874,8 @@ void main() {
     expect(server.to('teams'), hasLength(teamsBefore));
   });
 
-  testWidgets('AC-17 a join 401 shows its detail and does not log out',
+  // Changed by F-3 AC-7: a join 401 used to show its detail and stay.
+  testWidgets('F-3 AC-7 a join 401 with a rejected refresh goes to login',
       (tester) async {
     final tokens = FakeTokenStorage(initial: _tokens);
     final server = _Server(
@@ -868,17 +887,15 @@ void main() {
 
     await _joinWith(tester, 'abc123');
 
-    expect(
-      find.descendant(
-        of: find.byKey(JoinTeamForm.errorTextKey),
-        matching: find.text('토큰이 만료되었습니다.'),
-        matchRoot: true,
-      ),
-      findsOneWidget,
-    );
-    expect(_noTeamScreen, findsOneWidget);
-    expect(server.to('auth/logout'), isEmpty);
-    expect(tokens.current, _tokens);
+    expect(find.text('토큰이 만료되었습니다.'), findsNothing);
+    expect(_noTeamScreen, findsNothing);
+    expect(_loginScreen, findsOneWidget);
+    expect(server.to('teams/join'), hasLength(1));
+    expect(server.to('auth/refresh'), hasLength(1));
+    expect(server.to('auth/logout'), hasLength(1));
+    expect(jsonDecode(server.to('auth/logout').single.body),
+        {'refresh_token': 'r'});
+    expect(tokens.current, isNull);
   });
 
   // AC-18: no team -> only the message, the join form and logout.
@@ -953,5 +970,182 @@ void main() {
     expect(server.to('teams/join'), isEmpty);
     expect(find.text('초대 코드를 입력해 주세요'), findsOneWidget);
     expect(_noTeamScreen, findsOneWidget);
+  });
+
+  group('F-3 staying logged in', () {
+    const relogin = AuthTokens(accessToken: 'b', refreshToken: 'rb');
+
+    Finder joinError(String message) => find.descendant(
+          of: find.byKey(JoinTeamForm.errorTextKey),
+          matching: find.text(message),
+          matchRoot: true,
+        );
+
+    testWidgets('AC-7 a join 401 from the selector leaves no join screen',
+        (tester) async {
+      final tokens = FakeTokenStorage(initial: _tokens);
+      final teams = FakeTeamStorage(initial: _t1);
+      final server = _Server(join: (_) async => _expired());
+      await _pumpApp(tester, tokens: tokens, teams: teams, server: server);
+      await _openSelector(tester);
+      await tester.tap(find.byKey(TeamSelector.joinOptionKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(JoinTeamScreen), findsOneWidget);
+
+      await _joinWith(tester, 'abc123');
+
+      expect(find.byType(JoinTeamScreen), findsNothing);
+      expect(_loginScreen, findsOneWidget);
+      expect(_rootScreen, findsNothing);
+      expect(server.to('auth/refresh'), hasLength(1));
+      expect(server.to('auth/logout'), hasLength(1));
+      expect(tokens.current, isNull);
+      expect(teams.current, isNull);
+    });
+
+    testWidgets('AC-3 a join with an expired token opens the joined team',
+        (tester) async {
+      final tokens = FakeTokenStorage(initial: _tokens);
+      final server = _Server(
+        teams: (_) async => _teams([]),
+        join: (request) async =>
+            request.headers['authorization'] == 'Bearer a2'
+                ? _json(_t1.toJson(), 201)
+                : _expired(),
+        refresh: (_) async => _refreshed(),
+      );
+      await _pumpApp(tester,
+          tokens: tokens, teams: FakeTeamStorage(), server: server);
+
+      await _joinWith(tester, 'abc123');
+
+      expect(_rootScreen, findsOneWidget);
+      expect(_rootTeamId(tester), 't1');
+      expect(server.to('teams/join'), hasLength(2));
+      expect(server.to('auth/refresh'), hasLength(1));
+    });
+
+    final passing = <String, _Handler>{
+      '500': (_) async => http.Response('boom', 500),
+      'ClientException': (_) async => throw http.ClientException('offline'),
+    };
+    passing.forEach((name, failure) {
+      testWidgets('AC-9 AC-10 GET /teams with refresh $name can be retried',
+          (tester) async {
+        var refresh = failure;
+        final tokens = FakeTokenStorage(initial: _tokens);
+        final server = _Server(
+          teams: (request) async =>
+              request.headers['authorization'] == 'Bearer a2'
+                  ? _teams([_t1])
+                  : _expired(),
+          refresh: (request) => refresh(request),
+        );
+
+        await _pumpApp(tester,
+            tokens: tokens, teams: FakeTeamStorage(), server: server);
+
+        expect(find.text('악보를 불러오지 못했어요'), findsOneWidget);
+        expect(find.text('다시 시도'), findsOneWidget);
+        expect(_loginScreen, findsNothing);
+        expect(tokens.current, _tokens);
+        expect(server.to('auth/logout'), isEmpty);
+
+        refresh = (_) async => _refreshed();
+        await tester.tap(find.text('다시 시도'));
+        await tester.pumpAndSettle();
+
+        expect(_rootScreen, findsOneWidget);
+        expect(_rootTeamId(tester), 't1');
+        expect(server.to('auth/refresh'), hasLength(2));
+      });
+
+      testWidgets('AC-9 the no-team join with refresh $name stays on the form',
+          (tester) async {
+        final tokens = FakeTokenStorage(initial: _tokens);
+        final server = _Server(
+          teams: (_) async => _teams([]),
+          join: (_) async => _expired(),
+          refresh: failure,
+        );
+        await _pumpApp(tester,
+            tokens: tokens, teams: FakeTeamStorage(), server: server);
+
+        await _joinWith(tester, 'abc123');
+
+        expect(joinError('서버에 연결할 수 없습니다'), findsOneWidget);
+        expect(_noTeamScreen, findsOneWidget);
+        expect(_loginScreen, findsNothing);
+        expect(tokens.current, _tokens);
+        expect(server.to('auth/logout'), isEmpty);
+      });
+    });
+
+    /// No-team screen -> 합류 -> refresh held in [hold] -> 로그아웃.
+    Future<_Server> logoutDuringRefresh(
+      WidgetTester tester,
+      FakeTokenStorage tokens,
+      Completer<http.Response> hold,
+    ) async {
+      final server = _Server(
+        teams: (_) async => _teams([]),
+        join: (_) async => _expired(),
+        login: (_) async => _json({
+          'tokens': {'access_token': 'b', 'refresh_token': 'rb'},
+          'user': {'id': 'u2', 'email': 'manual@test.com'},
+        }),
+        refresh: (_) => hold.future,
+      );
+      await _pumpApp(tester,
+          tokens: tokens, teams: FakeTeamStorage(), server: server);
+      await _joinWith(tester, 'abc123');
+      expect(server.to('auth/refresh'), hasLength(1));
+
+      await tester.tap(find.byKey(NoTeamScreen.logoutButtonKey));
+      await tester.pumpAndSettle();
+      expect(_loginScreen, findsOneWidget);
+      expect(tokens.current, isNull);
+      return server;
+    }
+
+    testWidgets('AC-11 a refresh that answers after logout stores nothing',
+        (tester) async {
+      final tokens = FakeTokenStorage(initial: _tokens);
+      final hold = Completer<http.Response>();
+      final server = await logoutDuringRefresh(tester, tokens, hold);
+
+      hold.complete(_refreshed());
+      await tester.pumpAndSettle();
+
+      expect(tokens.current, isNull);
+      expect(tokens.writeCount, 0);
+      expect(_loginScreen, findsOneWidget);
+      expect(server.to('teams/join'), hasLength(1));
+      expect(server.to('auth/logout'), hasLength(1));
+    });
+
+    final lateAnswers = <String, http.Response Function()>{
+      '200': _refreshed,
+      '401': _expired,
+    };
+    lateAnswers.forEach((name, answer) {
+      testWidgets('AC-12 an old refresh $name leaves the new login alone',
+          (tester) async {
+        final tokens = FakeTokenStorage(initial: _tokens);
+        final hold = Completer<http.Response>();
+        final server = await logoutDuringRefresh(tester, tokens, hold);
+        await _login(tester);
+        expect(tokens.current, relogin);
+
+        hold.complete(answer());
+        await tester.pumpAndSettle();
+
+        expect(tokens.current, relogin);
+        expect(_noTeamScreen, findsOneWidget);
+        expect(_loginScreen, findsNothing);
+        expect(server.to('teams/join'), hasLength(1));
+        expect(server.to('auth/logout'), hasLength(1));
+      });
+    });
   });
 }

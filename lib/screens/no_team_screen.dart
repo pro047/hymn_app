@@ -11,6 +11,7 @@ class NoTeamScreen extends StatelessWidget {
     required this.onJoined,
     required this.onAlreadyMember,
     required this.onLogout,
+    required this.onUnauthorized,
   });
 
   static const Key logoutButtonKey = Key('no-team-logout');
@@ -19,6 +20,7 @@ class NoTeamScreen extends StatelessWidget {
   final ValueChanged<TeamSummary> onJoined;
   final VoidCallback onAlreadyMember;
   final Future<void> Function() onLogout;
+  final VoidCallback onUnauthorized;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +39,7 @@ class NoTeamScreen extends StatelessWidget {
                 teamApi: teamApi,
                 onJoined: onJoined,
                 onAlreadyMember: onAlreadyMember,
+                onUnauthorized: onUnauthorized,
               ),
               const SizedBox(height: 24),
               TextButton(

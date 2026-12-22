@@ -2,22 +2,23 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../models/score_item.dart';
 import 'api_client.dart';
+import 'auth_session.dart';
 import 'token_storage.dart';
 
 class ScoresApi {
-  ScoresApi({ApiClient? client, TokenStorage? tokenStorage})
-      : _client = client ?? ApiClient(),
-        _tokenStorage = tokenStorage;
+  /// [client] and [tokenStorage] are ignored when [session] is given.
+  ScoresApi({
+    ApiClient? client,
+    TokenStorage? tokenStorage,
+    AuthSession? session,
+  }) : _session = session ??
+            AuthSession(client: client, tokenStorage: tokenStorage);
 
-  final ApiClient _client;
-  final TokenStorage? _tokenStorage;
+  final AuthSession _session;
 
   Future<List<ScoreItem>> fetchScores({required String teamId}) async {
-    // Read on every call so a fresh login is picked up.
-    final tokens = await _tokenStorage?.read();
-    final response = await _client.get(
+    final response = await _session.get(
       'teams/${Uri.encodeComponent(teamId)}/scores',
-      bearerToken: tokens?.accessToken,
     );
 
     debugPrint('payload : ${response.body}');

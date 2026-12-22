@@ -52,18 +52,30 @@ String loginErrorMessage(int statusCode, String body) {
 /// Throws [FormatException] unless both tokens are non-empty strings.
 AuthTokens parseLoginTokens(String body) {
   final payload = jsonDecode(body);
-  final tokens = payload is Map ? payload['tokens'] : null;
-  if (tokens is Map) {
-    final access = tokens['access_token'];
-    final refresh = tokens['refresh_token'];
-    if (access is String &&
-        access.isNotEmpty &&
-        refresh is String &&
-        refresh.isNotEmpty) {
-      return AuthTokens(accessToken: access, refreshToken: refresh);
-    }
-  }
+  final tokens = _tokenPair(payload is Map ? payload['tokens'] : null);
+  if (tokens != null) return tokens;
   throw const FormatException('login response has no token pair');
+}
+
+/// Reads the un-nested pair of a refresh response.
+/// Throws [FormatException] unless both tokens are non-empty strings.
+AuthTokens parseRefreshTokens(String body) {
+  final tokens = _tokenPair(jsonDecode(body));
+  if (tokens != null) return tokens;
+  throw const FormatException('refresh response has no token pair');
+}
+
+AuthTokens? _tokenPair(Object? source) {
+  if (source is! Map) return null;
+  final access = source['access_token'];
+  final refresh = source['refresh_token'];
+  if (access is String &&
+      access.isNotEmpty &&
+      refresh is String &&
+      refresh.isNotEmpty) {
+    return AuthTokens(accessToken: access, refreshToken: refresh);
+  }
+  return null;
 }
 
 class AuthApi {

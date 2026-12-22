@@ -94,11 +94,13 @@ class _Harness {
   }
 }
 
-/// Routes /api/teams and /api/teams/join; everything else gets [scores].
+/// Routes /api/teams, /api/teams/join and /api/auth/refresh (rejected unless
+/// [refresh] is given); everything else gets [scores].
 Future<http.Response> Function(http.Request) _routes({
   Future<http.Response> Function(http.Request)? scores,
   Future<http.Response> Function(http.Request)? teams,
   Future<http.Response> Function(http.Request)? join,
+  Future<http.Response> Function(http.Request)? refresh,
 }) {
   return (request) {
     switch (request.url.path) {
@@ -106,6 +108,9 @@ Future<http.Response> Function(http.Request) _routes({
         return (teams ?? (_) async => _json([_t1Json, _t2Json]))(request);
       case '/api/teams/join':
         return (join ?? (_) async => _json(_t2Json, 201))(request);
+      case '/api/auth/refresh':
+        return (refresh ??
+            (_) async => _json({'detail': 'rejected'}, 401))(request);
     }
     return (scores ?? (_) async => _json([]))(request);
   };
@@ -312,6 +317,7 @@ void main() {
     await _openSelector(tester);
 
     expect(h.unauthorized, 1);
+    expect(h.to('auth/refresh'), hasLength(1));
     expect(find.byKey(TeamSelector.joinOptionKey), findsNothing);
   });
 
@@ -429,6 +435,86 @@ void main() {
     );
     expect(h.joined, isEmpty);
     expect(h.alreadyMember, 0);
+    expect(h.unauthorized, 0);
+  });
+
+  testWidgets('F-3 AC-7 a settled join 401 closes the screen and reports it',
+      (tester) async {
+    final h = _Harness(
+      _routes(join: (_) async => _json({'detail': 'expired'}, 401)),
+    );
+    await h.pump(tester);
+
+    await _openJoin(tester, 'abc123');
+
+    expect(find.byType(JoinTeamScreen), findsNothing);
+    expect(h.unauthorized, 1);
+    expect(h.joined, isEmpty);
+    expect(h.alreadyMember, 0);
+  });
+
+  testWidgets('F-3 AC-9 an unsettled join 401 stays with the network message',
+      (tester) async {
+    final h = _Harness(_routes(
+      join: (_) async => _json({'detail': 'expired'}, 401),
+      refresh: (_) async => http.Response('boom', 500),
+    ));
+    await h.pump(tester);
+
+    await _openJoin(tester, 'abc123');
+
+    expect(find.byType(JoinTeamScreen), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(JoinTeamForm.errorTextKey),
+        matching: find.text('서버에 연결할 수 없습니다'),
+        matchRoot: true,
+      ),
+      findsOneWidget,
+    );
+    expect(h.unauthorized, 0);
+  });
+
+  // A 404 from the refresh itself must not read as "this team is gone".
+  for (final status in [500, 404]) {
+    testWidgets('F-3 AC-9 a list 401 with refresh $status shows the error only',
+        (tester) async {
+      final h = _Harness(_routes(
+        scores: (_) async => _json({'detail': 'expired'}, 401),
+        refresh: (_) async => http.Response('no', status),
+      ));
+      await h.pump(tester);
+
+      expect(find.text('악보를 불러오지 못했어요'), findsOneWidget);
+      expect(h.unauthorized, 0);
+      expect(h.teamGone, 0);
+      expect(h.to('auth/refresh'), hasLength(1));
+    });
+  }
+
+  testWidgets('F-3 AC-9 AC-10 a sheet 401 with refresh 500 can be retried',
+      (tester) async {
+    var refreshStatus = 500;
+    final h = _Harness(_routes(
+      teams: (request) async =>
+          request.headers['authorization'] == 'Bearer a2'
+              ? _json([_t1Json, _t2Json])
+              : _json({'detail': 'expired'}, 401),
+      refresh: (_) async => _json(
+          {'access_token': 'a2', 'refresh_token': 'r2'}, refreshStatus),
+    ));
+    await h.pump(tester);
+
+    await _openSelector(tester);
+
+    expect(find.text('악보를 불러오지 못했어요'), findsOneWidget);
+    expect(h.unauthorized, 0);
+
+    refreshStatus = 200;
+    await tester.tap(find.text('다시 시도'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(TeamSelector.optionKey('t2')), findsOneWidget);
     expect(h.unauthorized, 0);
   });
 }

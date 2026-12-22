@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:hymn_app/data/token_storage.dart';
 
 class FakeTokenStorage implements TokenStorage {
@@ -14,6 +16,9 @@ class FakeTokenStorage implements TokenStorage {
   bool failRead;
   bool failWrite;
   bool failClear;
+
+  /// While set, write() waits for it before failing or storing.
+  Completer<void>? writeGate;
 
   int readCount = 0;
   int writeCount = 0;
@@ -32,6 +37,8 @@ class FakeTokenStorage implements TokenStorage {
   @override
   Future<void> write(AuthTokens tokens) async {
     writeCount++;
+    final gate = writeGate;
+    if (gate != null) await gate.future;
     if (failWrite) throw StateError('fake write failure');
     _tokens = tokens;
   }

@@ -180,6 +180,65 @@ void main() {
     });
   });
 
+  // F-3 AC-1: the refresh response carries the pair at the top level.
+  group('F-3 AC-1 parseRefreshTokens', () {
+    test('reads access_token and refresh_token at the top level', () {
+      expect(
+        parseRefreshTokens(
+          '{"access_token":"a2","refresh_token":"r2",'
+          '"token_type":"bearer","expires_in":3600}',
+        ),
+        const AuthTokens(accessToken: 'a2', refreshToken: 'r2'),
+      );
+    });
+
+    final bad = <String, String>{
+      'missing access_token': '{"refresh_token":"r2"}',
+      'missing refresh_token': '{"access_token":"a2"}',
+      'empty access_token': '{"access_token":"","refresh_token":"r2"}',
+      'empty refresh_token': '{"access_token":"a2","refresh_token":""}',
+      'non-string access_token': '{"access_token":1,"refresh_token":"r2"}',
+      'null refresh_token': '{"access_token":"a2","refresh_token":null}',
+      'pair nested in tokens':
+          '{"tokens":{"access_token":"a2","refresh_token":"r2"}}',
+      'body is a list': '["a2","r2"]',
+      'body is not JSON': '<html>',
+      'empty body': '',
+    };
+    bad.forEach((name, body) {
+      test('$name -> FormatException', () {
+        expect(() => parseRefreshTokens(body), throwsA(isA<FormatException>()));
+      });
+    });
+  });
+
+  // F-3 FR-4: a 401 on login or logout never starts a refresh.
+  group('F-3 FR-4 no refresh for login and logout', () {
+    late List<String> paths;
+    late AuthApi api;
+
+    setUp(() {
+      paths = [];
+      api = _authApi((request) async {
+        paths.add(request.url.path);
+        return _jsonBytes({'detail': _invalidCredentials}, 401);
+      });
+    });
+
+    test('login 401 sends auth/login only', () async {
+      await expectLater(
+        api.login(email: 'm@t.com', password: 'pw'),
+        _loginFailure(_invalidCredentials),
+      );
+      expect(paths, ['/api/auth/login']);
+    });
+
+    test('logout 401 sends auth/logout only', () async {
+      expect(await api.logout(refreshToken: 'r'), isFalse);
+      expect(paths, ['/api/auth/logout']);
+    });
+  });
+
   group('AC-2 AuthApi.login success', () {
     test('POSTs trimmed email and raw password, returns tokens', () async {
       late http.Request captured;
