@@ -188,7 +188,7 @@ class _RootScreenState extends State<RootScreen> {
             ),
             decoration: const BoxDecoration(
               color: AppColors.card,
-              border: Border(top: BorderSide(color: Color(0x11000000))),
+              border: Border(top: BorderSide(color: AppColors.line)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -234,21 +234,21 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: AppRadius.control,
       child: SizedBox(
         width: 64,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: isActive ? AppColors.accent : AppColors.muted),
+            Icon(icon, color: isActive ? AppColors.accentInk : AppColors.muted),
             const SizedBox(height: 6),
             AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               width: 24,
               height: 2,
               decoration: BoxDecoration(
-                color: isActive ? AppColors.accent : Colors.transparent,
-                borderRadius: BorderRadius.circular(2),
+                color: isActive ? AppColors.accentInk : Colors.transparent,
+                borderRadius: AppRadius.small,
               ),
             ),
           ],

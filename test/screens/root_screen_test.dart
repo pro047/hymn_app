@@ -517,4 +517,68 @@ void main() {
     expect(find.byKey(TeamSelector.optionKey('t2')), findsOneWidget);
     expect(h.unauthorized, 0);
   });
+
+  void expectNavItem(WidgetTester tester, IconData icon, {required bool on}) {
+    const accentInk = Color(0xFF4A54B0);
+    const muted = Color(0xFF6C6C75);
+    expect(tester.widget<Icon>(find.byIcon(icon)).color, on ? accentInk : muted);
+    final underline = tester.widget<AnimatedContainer>(
+      find.descendant(
+        of: find
+            .ancestor(of: find.byIcon(icon), matching: find.byType(Column))
+            .first,
+        matching: find.byType(AnimatedContainer),
+      ),
+    );
+    expect(
+      (underline.decoration! as BoxDecoration).color,
+      on ? accentInk : Colors.transparent,
+    );
+  }
+
+  testWidgets('F-4 AC-7 the bottom bar marks only the selected tab',
+      (tester) async {
+    final h = _Harness(_routes());
+    await h.pump(tester);
+
+    expectNavItem(tester, Icons.auto_awesome_mosaic_rounded, on: true);
+    expectNavItem(tester, Icons.queue_music_rounded, on: false);
+    expect(_logoutButton(tester).color, const Color(0xFF6C6C75));
+
+    final bar = tester.widget<Container>(
+      find
+          .ancestor(
+            of: find.byKey(RootScreen.logoutButtonKey),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect(
+      (bar.decoration! as BoxDecoration).border,
+      const Border(top: BorderSide(color: Color(0x14000000))),
+    );
+
+    await tester.tap(find.byIcon(Icons.queue_music_rounded));
+    await tester.pumpAndSettle();
+
+    expectNavItem(tester, Icons.auto_awesome_mosaic_rounded, on: false);
+    expectNavItem(tester, Icons.queue_music_rounded, on: true);
+  });
+
+  // A RenderFlex overflow is reported as an exception.
+  testWidgets('F-4 AC-9 both tabs fit a 360 wide screen', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final h = _Harness(_routes());
+    await h.pump(tester);
+    expect(find.text('이번 주'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byIcon(Icons.queue_music_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('콘티'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -21,22 +21,22 @@ class ScoreRow extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: item.isBlank ? null : onTap,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppRadius.panel,
           child: Ink(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: AppColors.card,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: const [AppColors.softShadow],
+              borderRadius: AppRadius.panel,
+              border: Border.all(color: AppColors.line),
             ),
             child: Row(
               children: [
                 Container(
                   width: 42,
                   height: 42,
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     color: AppColors.cardTint,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppRadius.small,
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: imageUrl != null
@@ -50,7 +50,7 @@ class ScoreRow extends StatelessWidget {
                         )
                       : const Icon(
                           Icons.music_off_rounded,
-                          color: AppColors.accent,
+                          color: AppColors.faint,
                         ),
                 ),
                 const SizedBox(width: 12),

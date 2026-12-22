@@ -15,6 +15,7 @@ class CategoryStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textStyle = Theme.of(context).textTheme.bodyMedium;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -23,19 +24,19 @@ class CategoryStrip extends StatelessWidget {
           return Padding(
             padding: const EdgeInsets.only(right: 8),
             child: InkWell(
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: AppRadius.control,
               onTap: () => onSelected(entry.key),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
-                  color: isActive ? AppColors.ink : AppColors.card,
-                  borderRadius: BorderRadius.circular(999),
+                  color: isActive ? AppColors.selected : null,
+                  borderRadius: AppRadius.control,
                 ),
                 child: Text(
                   entry.value,
-                  style: TextStyle(
-                    color: isActive ? AppColors.card : AppColors.muted,
-                    fontWeight: FontWeight.w600,
+                  style: textStyle?.copyWith(
+                    color: isActive ? AppColors.accentInk : AppColors.inkSub,
+                    fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
                   ),
                 ),
               ),

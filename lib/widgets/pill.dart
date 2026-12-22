@@ -15,21 +15,21 @@ class Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background = isActive ? AppColors.ink : const Color(0xFFF1F3F6);
-    final textColor = isActive ? AppColors.card : AppColors.muted;
-
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: AppRadius.control,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(999),
+          color: isActive ? AppColors.selected : null,
+          borderRadius: AppRadius.control,
         ),
         child: Text(
           label,
-          style: TextStyle(fontSize: 12, color: textColor),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: isActive ? AppColors.accentInk : AppColors.inkSub,
+                fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
+              ),
         ),
       ),
     );
