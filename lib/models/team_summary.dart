@@ -67,3 +67,13 @@ class TeamSummary {
 /// "교회 이름 · 팀 이름"; just the team name when the church name is empty.
 String teamLabel(TeamSummary team) =>
     team.churchName.isEmpty ? team.name : '${team.churchName} · ${team.name}';
+
+/// Groups by church id, not name. Churches keep the order they first appear
+/// in, and teams keep their order within a church.
+List<List<TeamSummary>> groupTeamsByChurch(List<TeamSummary> teams) {
+  final groups = <String, List<TeamSummary>>{};
+  for (final team in teams) {
+    groups.putIfAbsent(team.churchId, () => []).add(team);
+  }
+  return groups.values.toList();
+}

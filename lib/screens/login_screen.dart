@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../data/auth_api.dart';
 import '../data/token_storage.dart';
+import '../theme/app_theme.dart';
+import '../widgets/labeled_text_field.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -11,6 +13,7 @@ class LoginScreen extends StatefulWidget {
     required this.onLoggedIn,
   });
 
+  static const Key panelKey = Key('login-panel');
   static const Key emailFieldKey = Key('login-email');
   static const Key passwordFieldKey = Key('login-password');
   static const Key submitButtonKey = Key('login-submit');
@@ -75,44 +78,55 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  key: LoginScreen.emailFieldKey,
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  autocorrect: false,
-                  decoration: const InputDecoration(labelText: '이메일'),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            // Fills the width, so a drag beside the panel scrolls too.
+            child: Center(
+              child: Container(
+                key: LoginScreen.panelKey,
+                constraints: const BoxConstraints(maxWidth: 400),
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: AppColors.card,
+                  borderRadius: AppRadius.panel,
+                  border: Border.all(color: AppColors.line),
                 ),
-                const SizedBox(height: 12),
-                TextField(
-                  key: LoginScreen.passwordFieldKey,
-                  controller: _password,
-                  obscureText: true,
-                  onSubmitted: (_) => _submit(),
-                  decoration: const InputDecoration(labelText: '비밀번호'),
-                ),
-                const SizedBox(height: 20),
-                FilledButton(
-                  key: LoginScreen.submitButtonKey,
-                  onPressed: _submitting ? null : _submit,
-                  child: const Text('로그인'),
-                ),
-                if (error != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    error,
-                    key: LoginScreen.errorTextKey,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LabeledTextField(
+                      label: '이메일',
+                      fieldKey: LoginScreen.emailFieldKey,
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      autocorrect: false,
                     ),
-                  ),
-                ],
-              ],
+                    const SizedBox(height: 16),
+                    LabeledTextField(
+                      label: '비밀번호',
+                      fieldKey: LoginScreen.passwordFieldKey,
+                      controller: _password,
+                      obscureText: true,
+                      onSubmitted: (_) => _submit(),
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      key: LoginScreen.submitButtonKey,
+                      onPressed: _submitting ? null : _submit,
+                      child: const Text('로그인'),
+                    ),
+                    if (error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        error,
+                        key: LoginScreen.errorTextKey,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppColors.danger),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),

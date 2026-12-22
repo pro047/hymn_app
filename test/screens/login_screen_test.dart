@@ -273,4 +273,153 @@ void main() {
     expect(h.loggedIn, 1);
     expect(h.storage.current, _tokens);
   });
+
+  group('F-5 layout', () {
+    void setView(WidgetTester tester, Size size) {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
+    }
+
+    Rect panel(WidgetTester tester) =>
+        tester.getRect(find.byKey(LoginScreen.panelKey));
+
+    void expectInside(Rect outer, Rect inner) {
+      expect(inner.left, greaterThanOrEqualTo(outer.left + 24));
+      expect(inner.right, lessThanOrEqualTo(outer.right - 24));
+      expect(inner.top, greaterThanOrEqualTo(outer.top + 24));
+      expect(inner.bottom, lessThanOrEqualTo(outer.bottom - 24));
+    }
+
+    testWidgets('AC-1 at 800 the panel is 400 wide and centered',
+        (tester) async {
+      setView(tester, const Size(800, 1200));
+      await _Harness((_) async => _loginOk()).pump(tester);
+
+      expect(panel(tester).width, 400);
+      expect(panel(tester).center.dx, closeTo(400, 0.5));
+      expect(panel(tester).center.dy, closeTo(600, 0.5));
+      for (final key in [
+        LoginScreen.emailFieldKey,
+        LoginScreen.passwordFieldKey,
+        LoginScreen.submitButtonKey,
+      ]) {
+        expectInside(panel(tester), tester.getRect(find.byKey(key)));
+      }
+    });
+
+    testWidgets('AC-1 FR-1 the panel is card, line 1, radius 8, padding 24',
+        (tester) async {
+      await _Harness((_) async => _loginOk()).pump(tester);
+
+      final container =
+          tester.widget<Container>(find.byKey(LoginScreen.panelKey));
+      final box = container.decoration! as BoxDecoration;
+      expect(box.color, AppColors.card);
+      expect(box.border, Border.all(color: AppColors.line));
+      expect(box.borderRadius, BorderRadius.circular(8));
+      expect(container.padding, const EdgeInsets.all(24));
+    });
+
+    testWidgets('AC-2 at 360 the panel keeps 20 on both sides, no overflow',
+        (tester) async {
+      setView(tester, const Size(360, 640));
+      await _Harness((_) async => _loginOk()).pump(tester);
+      await _submit(tester);
+
+      expect(panel(tester).left, 20);
+      expect(panel(tester).right, 340);
+      expect(find.byKey(LoginScreen.errorTextKey), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AC-3 labels sit above the fields and stay while typing',
+        (tester) async {
+      await _Harness((_) async => _loginOk()).pump(tester);
+      const fields = {
+        '이메일': LoginScreen.emailFieldKey,
+        '비밀번호': LoginScreen.passwordFieldKey,
+      };
+      final before = {
+        for (final label in fields.keys)
+          label: tester.getRect(find.text(label)),
+      };
+
+      await _fill(tester, 'manual@test.com', 'password1');
+      await tester.pumpAndSettle();
+
+      fields.forEach((label, key) {
+        final rect = tester.getRect(find.text(label));
+        expect(rect, before[label]);
+        expect(rect.bottom,
+            lessThanOrEqualTo(tester.getRect(find.byKey(key)).top));
+        final style = tester.widget<Text>(find.text(label)).style!;
+        expect(style.fontSize, 13);
+        expect(style.fontWeight, FontWeight.w400);
+        expect(style.color, AppColors.inkSub);
+      });
+    });
+
+    testWidgets('AC-4 the error is inside the panel, below the button, danger',
+        (tester) async {
+      await _Harness((_) async => throw http.ClientException('down'))
+          .pump(tester);
+      await _fill(tester, 'manual@test.com', 'password1');
+      await _submit(tester);
+
+      final error = find.byKey(LoginScreen.errorTextKey);
+      expectInside(panel(tester), tester.getRect(error));
+      expect(
+        tester.getRect(error).top,
+        greaterThanOrEqualTo(
+            tester.getRect(find.byKey(LoginScreen.submitButtonKey)).bottom),
+      );
+      expect(tester.widget<Text>(error).style?.color, AppColors.danger);
+    });
+
+    testWidgets('FR-2 fields are 44 high with lineStrong and accent borders',
+        (tester) async {
+      await _Harness((_) async => _loginOk()).pump(tester);
+
+      for (final key in [
+        LoginScreen.emailFieldKey,
+        LoginScreen.passwordFieldKey,
+      ]) {
+        expect(tester.getSize(find.byKey(key)).height, closeTo(44, 0.01));
+        final decoration = _field(tester, key).decoration!;
+        expect(decoration.filled, isTrue);
+        expect(decoration.fillColor, AppColors.card);
+        final enabled = decoration.enabledBorder! as OutlineInputBorder;
+        expect(
+          enabled.borderSide,
+          const BorderSide(color: AppColors.lineStrong),
+        );
+        expect(enabled.borderRadius, BorderRadius.circular(6));
+        final focused = decoration.focusedBorder! as OutlineInputBorder;
+        expect(focused.borderSide, const BorderSide(color: AppColors.accent));
+        expect(focused.borderRadius, BorderRadius.circular(6));
+      }
+    },
+        variant: const TargetPlatformVariant({
+          TargetPlatform.android,
+          TargetPlatform.macOS,
+        }));
+
+    testWidgets('PRD 8 the panel scrolls when the keyboard leaves little room',
+        (tester) async {
+      setView(tester, const Size(800, 360));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+      await _Harness((_) async => _loginOk()).pump(tester);
+
+      final button = find.byKey(LoginScreen.submitButtonKey);
+      expect(tester.getRect(button).bottom, greaterThan(160));
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(button).bottom, lessThanOrEqualTo(160));
+      await _submit(tester);
+
+      expect(_error('이메일을 입력해 주세요'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }
