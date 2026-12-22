@@ -10,8 +10,8 @@ class SearchField extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: const [AppColors.softShadow],
+        borderRadius: AppRadius.control,
+        border: Border.all(color: AppColors.lineStrong),
       ),
       child: Row(
         children: const [
