@@ -15,65 +15,70 @@ class ScoreRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final imageUrl = item.imageUrl;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: item.isBlank ? null : onTap,
-          borderRadius: AppRadius.panel,
-          child: Ink(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.card,
-              borderRadius: AppRadius.panel,
-              border: Border.all(color: AppColors.line),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: const BoxDecoration(
-                    color: AppColors.cardTint,
-                    borderRadius: AppRadius.small,
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: imageUrl != null
-                      ? Hero(
-                          tag: 'score-${item.id}',
-                          transitionOnUserGestures: true,
-                          child: ScoreCachedImage(
-                            imageUrl: imageUrl,
-                            fit: BoxFit.cover,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.music_off_rounded,
-                          color: AppColors.faint,
+    final hasSubtitle = item.subtitle.isNotEmpty;
+    return InkWell(
+      onTap: item.isBlank ? null : onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: const BoxDecoration(
+                  color: AppColors.cardTint,
+                  borderRadius: AppRadius.small,
+                ),
+                // In front, so the image does not cover the outline.
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: AppRadius.small,
+                  border: Border.all(color: AppColors.lineStrong),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: imageUrl != null
+                    ? Hero(
+                        tag: 'score-${item.id}',
+                        transitionOnUserGestures: true,
+                        child: ScoreCachedImage(
+                          imageUrl: imageUrl,
+                          fit: BoxFit.cover,
                         ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(item.title, style: textTheme.titleMedium),
-                      if (item.subtitle.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(item.subtitle, style: textTheme.bodySmall),
-                      ],
-                      if (item.isBlank) ...[
-                        const SizedBox(height: 4),
-                        Text(blankScoreLabel, style: textTheme.bodySmall),
-                      ],
+                      )
+                    : const Icon(
+                        Icons.music_off_rounded,
+                        color: AppColors.faint,
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item.title, style: textTheme.titleMedium),
+                    if (hasSubtitle || item.isBlank) ...[
+                      const SizedBox(height: 4),
+                      Wrap(
+                        children: [
+                          if (hasSubtitle)
+                            Text(item.subtitle, style: textTheme.bodySmall),
+                          if (hasSubtitle && item.isBlank)
+                            Text(' · ', style: textTheme.bodySmall),
+                          if (item.isBlank)
+                            Text(blankScoreLabel, style: textTheme.bodySmall),
+                        ],
+                      ),
                     ],
-                  ),
+                  ],
                 ),
-                if (item.mood.isNotEmpty)
-                  Text(item.mood, style: textTheme.bodySmall),
+              ),
+              if (item.mood.isNotEmpty) ...[
+                const SizedBox(width: 12),
+                Text(item.mood, style: textTheme.bodySmall),
               ],
-            ),
+            ],
           ),
         ),
       ),

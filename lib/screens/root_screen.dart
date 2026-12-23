@@ -180,11 +180,9 @@ class _RootScreenState extends State<RootScreen> {
             ),
           ),
           bottomNavigationBar: Container(
-            padding: EdgeInsets.fromLTRB(
-              0,
-              8,
-              0,
-              MediaQuery.of(context).padding.bottom + 8,
+            height: 56 + MediaQuery.of(context).padding.bottom,
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(context).padding.bottom,
             ),
             decoration: const BoxDecoration(
               color: AppColors.card,
@@ -235,23 +233,16 @@ class _NavItem extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: AppRadius.control,
-      child: SizedBox(
+      child: Container(
         width: 64,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: isActive ? AppColors.accentInk : AppColors.muted),
-            const SizedBox(height: 6),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 24,
-              height: 2,
-              decoration: BoxDecoration(
-                color: isActive ? AppColors.accentInk : Colors.transparent,
-                borderRadius: AppRadius.small,
-              ),
-            ),
-          ],
+        height: 44,
+        decoration: BoxDecoration(
+          color: isActive ? AppColors.selected : null,
+          borderRadius: AppRadius.control,
+        ),
+        child: Icon(
+          icon,
+          color: isActive ? AppColors.accentInk : AppColors.muted,
         ),
       ),
     );

@@ -1,123 +1,91 @@
 import 'package:flutter/material.dart';
-import 'package:hymn_app/screens/score_pager_screen.dart';
 import '../models/score_item.dart';
+import '../theme/app_theme.dart';
 import '../utils/date_utils.dart';
-import '../widgets/category_strip.dart';
-import '../widgets/pill.dart';
-import '../widgets/soft_container.dart';
-import '../widgets/score_row.dart';
+import '../widgets/panel.dart';
+import '../widgets/score_rows.dart';
 
 class ContiTab extends StatefulWidget {
   final List<ScoreItem> scores;
   final Future<void> Function()? onRefresh;
 
-  const ContiTab({super.key, required this.scores, this.onRefresh});
+  /// Clock, replaced in tests.
+  final DateTime Function() now;
+
+  const ContiTab({
+    super.key,
+    required this.scores,
+    this.onRefresh,
+    this.now = DateTime.now,
+  });
 
   @override
   State<ContiTab> createState() => _ContiTabState();
 }
 
 class _ContiTabState extends State<ContiTab> {
-  int _selectedIndex = 0;
-  int _selectedWeekIndex = 0;
+  /// First day of the selected month.
+  late DateTime _month;
+  late int _selectedWeekIndex;
 
   @override
   void initState() {
     super.initState();
-    _selectedIndex = DateTime.now().month - 1;
-    _selectedWeekIndex = _defaultWeekIndex(_selectedIndex + 1);
+    final now = widget.now();
+    _selectMonth(now.year, now.month);
   }
+
+  /// [month] may be 0 or 13; DateTime rolls it over to the adjacent year.
+  void _selectMonth(int year, int month) {
+    _month = DateTime(year, month);
+    _selectedWeekIndex = _defaultWeekIndex(_month);
+  }
+
+  void _moveMonth(int delta) =>
+      setState(() => _selectMonth(_month.year, _month.month + delta));
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final now = DateTime.now();
-    final months = List.generate(12, (index) => '${index + 1}월');
-    final selectedMonth = _selectedIndex + 1;
-    final weekLabels = HymnDateUtils.weekLabelsInMonth(now.year, selectedMonth);
-    final safeWeekIndex = _selectedWeekIndex.clamp(0, weekLabels.length - 1);
-    final monthItems = sortScoresByDate(widget.scores.where((item) {
-      if (item.date == null) {
-        return false;
-      }
-      final itemWeek = HymnDateUtils.monthWeek(item.date!);
-      return itemWeek.month == selectedMonth;
-    }));
-    final selectedWeek = safeWeekIndex + 1;
-    final filteredItems = monthItems
-        .where((item) {
-          final week = HymnDateUtils.weekOfMonthSundayStart(item.date!);
-          return week == selectedWeek;
-        })
-        .map(_withWeekLabel)
-        .toList();
+    final selectedWeek = MonthWeek(
+      year: _month.year,
+      month: _month.month,
+      week: _selectedWeekIndex + 1,
+    );
+    final items = sortScoresByDate(
+      widget.scores.where(
+        (item) =>
+            item.date != null &&
+            HymnDateUtils.monthWeek(item.date!) == selectedWeek,
+      ),
+    );
 
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: widget.onRefresh ?? () async {},
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          padding: const EdgeInsets.all(20),
           children: [
             Text('콘티', style: textTheme.headlineLarge),
-            const SizedBox(height: 6),
-            Text('월별·주차별로 정리된 콘티를 확인하세요', style: textTheme.bodySmall),
-            const SizedBox(height: 18),
-            CategoryStrip(
-              labels: months,
-              selectedIndex: _selectedIndex,
-              onSelected: (index) => setState(() {
-                _selectedIndex = index;
-                _selectedWeekIndex = _defaultWeekIndex(index + 1);
-              }),
-            ),
-            const SizedBox(height: 18),
-            SoftContainer(
+            const SizedBox(height: 16),
+            _MonthSelector(month: _month, onMove: _moveMonth),
+            const SizedBox(height: 16),
+            Panel(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('$selectedMonth월 콘티', style: textTheme.titleMedium),
-                  const SizedBox(height: 12),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < weekLabels.length; i++) ...[
-                          Pill(
-                            label: weekLabels[i],
-                            isActive: i == safeWeekIndex,
-                            onTap: () => setState(() => _selectedWeekIndex = i),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                      ],
+                  _ContiHeader(
+                    title: '${_month.month}월 콘티',
+                    weekCount: HymnDateUtils.weekCountInMonth(
+                      _month.year,
+                      _month.month,
                     ),
+                    selectedIndex: _selectedWeekIndex,
+                    onSelected: (index) =>
+                        setState(() => _selectedWeekIndex = index),
                   ),
-                  const SizedBox(height: 16),
-                  if (filteredItems.isEmpty)
-                    Text('이번 주 콘티가 없습니다', style: textTheme.bodySmall)
-                  else
-                    ...filteredItems.map(
-                      (item) => ScoreRow(
-                        item: item,
-                        onTap: () {
-                          final initialIndex = filteredItems.indexWhere(
-                            (x) => x.id == item.id,
-                          );
-
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => ScorePagerScreen(
-                                items: filteredItems,
-                                initialIndex: initialIndex < 0
-                                    ? 0
-                                    : initialIndex,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
+                  ScoreRows(items: items),
                 ],
               ),
             ),
@@ -127,28 +95,11 @@ class _ContiTabState extends State<ContiTab> {
     );
   }
 
-  ScoreItem _withWeekLabel(ScoreItem item) {
-    if (item.date == null) {
-      return item;
-    }
-    return ScoreItem(
-      id: item.id,
-      title: item.title,
-      subtitle: HymnDateUtils.monthWeekLabel(item.date!),
-      mood: item.mood,
-      date: item.date,
-      fileUri: item.fileUri,
-      fileUrl: item.fileUrl,
-      downloadUrl: item.downloadUrl,
-    );
-  }
-
-  int _defaultWeekIndex(int month) {
-    final now = DateTime.now();
-    final upcomingSunday = _upcomingSunday(now);
-    if (upcomingSunday.month == month) {
-      final week = HymnDateUtils.weekOfMonthSundayStart(upcomingSunday);
-      return (week - 1).clamp(0, 5);
+  int _defaultWeekIndex(DateTime month) {
+    final upcomingSunday = _upcomingSunday(widget.now());
+    if (upcomingSunday.year == month.year &&
+        upcomingSunday.month == month.month) {
+      return HymnDateUtils.weekOfMonthSundayStart(upcomingSunday) - 1;
     }
     return 0;
   }
@@ -160,5 +111,140 @@ class _ContiTabState extends State<ContiTab> {
       date.month,
       date.day,
     ).add(Duration(days: daysUntilSunday));
+  }
+}
+
+class _MonthSelector extends StatelessWidget {
+  final DateTime month;
+  final ValueChanged<int> onMove;
+
+  const _MonthSelector({required this.month, required this.onMove});
+
+  @override
+  Widget build(BuildContext context) {
+    return Panel(
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: Row(
+          children: [
+            _arrow('앞 달', Icons.chevron_left_rounded, -1),
+            Expanded(
+              child: Text(
+                '${month.year}년 ${month.month}월',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            _arrow('다음 달', Icons.chevron_right_rounded, 1),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _arrow(String tooltip, IconData icon, int delta) {
+    return SizedBox(
+      width: 44,
+      height: 40,
+      child: IconButton(
+        tooltip: tooltip,
+        padding: EdgeInsets.zero,
+        style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.control),
+        ),
+        icon: Icon(icon, color: AppColors.inkSub),
+        onPressed: () => onMove(delta),
+      ),
+    );
+  }
+}
+
+class _ContiHeader extends StatelessWidget {
+  final String title;
+  final int weekCount;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  const _ContiHeader({
+    required this.title,
+    required this.weekCount,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.only(top: 12, bottom: 8),
+      decoration: const BoxDecoration(
+        color: AppColors.cardTint,
+        border: Border(bottom: BorderSide(color: AppColors.line)),
+      ),
+      // The tint would hide ink painted on the panel's Material.
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+            ),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  for (var i = 0; i < weekCount; i++)
+                    Expanded(
+                      child: _WeekButton(
+                        label: '${i + 1}주차',
+                        isActive: i == selectedIndex,
+                        onTap: () => onSelected(i),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WeekButton extends StatelessWidget {
+  final String label;
+  final bool isActive;
+  final VoidCallback onTap;
+
+  const _WeekButton({
+    required this.label,
+    required this.isActive,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.control,
+      child: Container(
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isActive ? AppColors.selected : null,
+          borderRadius: AppRadius.control,
+        ),
+        child: Text(
+          label,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: isActive ? AppColors.accentInk : AppColors.inkSub,
+                fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
+              ),
+        ),
+      ),
+    );
   }
 }
