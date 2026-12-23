@@ -160,24 +160,29 @@ class _RootScreenState extends State<RootScreen> {
         final scores = snapshot.data ?? const <ScoreItem>[];
         _prefetchScoreImages(scores);
         return Scaffold(
-          body: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                TeamSelector(
-                  current: widget.team,
-                  teamApi: widget.teamApi,
-                  onSelected: widget.onTeamSelected,
-                  onJoinRequested: _openJoin,
-                  onUnauthorized: widget.onUnauthorized,
+          body: Column(
+            children: [
+              TeamSelector(
+                current: widget.team,
+                teamApi: widget.teamApi,
+                onSelected: widget.onTeamSelected,
+                onJoinRequested: _openJoin,
+                onUnauthorized: widget.onUnauthorized,
+              ),
+              Expanded(
+                // The team bar already covers the top inset. The Builder gives
+                // the Scaffold body's insets, without the bottom one.
+                child: Builder(
+                  builder: (context) => MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    child: _index == 0
+                        ? HomeTab(scores: scores, onRefresh: _refreshScores)
+                        : ContiTab(scores: scores, onRefresh: _refreshScores),
+                  ),
                 ),
-                Expanded(
-                  child: _index == 0
-                      ? HomeTab(scores: scores, onRefresh: _refreshScores)
-                      : ContiTab(scores: scores, onRefresh: _refreshScores),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
           bottomNavigationBar: Container(
             height: 56 + MediaQuery.of(context).padding.bottom,
