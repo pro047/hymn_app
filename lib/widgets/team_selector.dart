@@ -53,22 +53,38 @@ class TeamSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      key: buttonKey,
-      onTap: () => _open(context),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        child: Row(
-          children: [
-            Flexible(
-              child: Text(
-                teamLabel(current),
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
+    // Painted by the Material itself so the press effect stays visible on top.
+    return Material(
+      color: AppColors.card,
+      shape: const Border(bottom: BorderSide(color: AppColors.line)),
+      child: SafeArea(
+        bottom: false,
+        child: InkWell(
+          key: buttonKey,
+          onTap: () => _open(context),
+          child: Container(
+            height: 48,
+            // The bottom 1 is the line.
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 1),
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    teamLabel(current),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(
+                  Icons.expand_more_rounded,
+                  size: 20,
+                  color: AppColors.muted,
+                ),
+              ],
             ),
-            const Icon(Icons.arrow_drop_down_rounded),
-          ],
+          ),
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -42,11 +43,15 @@ const _t1 = TeamSummary(
 );
 
 class _Harness {
-  _Harness(this.handler, {Future<void> Function()? onLogout})
-      : _onLogout = onLogout;
+  _Harness(
+    this.handler, {
+    Future<void> Function()? onLogout,
+    this.team = _t1,
+  }) : _onLogout = onLogout;
 
   final Future<http.Response> Function(http.Request request) handler;
   final Future<void> Function()? _onLogout;
+  final TeamSummary team;
   final List<http.Request> requests = [];
   final List<List<String>> prefetched = [];
   final List<TeamSummary> selected = [];
@@ -75,7 +80,7 @@ class _Harness {
         theme: AppTheme.light(),
         home: RootScreen(
           scoresApi: ScoresApi(client: client, tokenStorage: tokens),
-          team: _t1,
+          team: team,
           teamApi: TeamApi(client: client, tokenStorage: tokens),
           onLogout: () async {
             logouts++;
@@ -598,5 +603,141 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('콘티'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  group('F-7 team bar', () {
+    final button = find.byKey(TeamSelector.buttonKey);
+    final arrow = find.byIcon(Icons.expand_more_rounded);
+    Finder label() =>
+        find.descendant(of: button, matching: find.byType(Text));
+    // The nearest Material, which is also the one the press effect paints on.
+    Finder bar() =>
+        find.ancestor(of: button, matching: find.byType(Material)).first;
+
+    void setView(WidgetTester tester, {FakeViewPadding? padding}) {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      if (padding != null) tester.view.padding = padding;
+      addTearDown(tester.view.reset);
+    }
+
+    void expectBar(WidgetTester tester, {required double inset}) {
+      expect(tester.getRect(bar()), Rect.fromLTWH(0, 0, 360, inset + 48));
+      expect(tester.getRect(button), Rect.fromLTWH(0, inset, 360, 48));
+      final material = tester.widget<Material>(bar());
+      expect(material.color, const Color(0xFFFFFFFF));
+      expect(material.elevation, 0);
+      expect(material.borderRadius, isNull);
+      expect(
+        material.shape,
+        const Border(bottom: BorderSide(color: Color(0x14000000), width: 1)),
+      );
+      final text = tester.getRect(label());
+      expect(text.left, 20);
+      expect(text.top, greaterThanOrEqualTo(inset));
+      // Centered in the 47 above the line.
+      expect(text.center.dy, closeTo(inset + 23.5, 0.51));
+      expect(tester.getRect(arrow).center.dy, closeTo(inset + 23.5, 0.51));
+    }
+
+    for (final inset in [0.0, 24.0]) {
+      testWidgets('AC-1 AC-2 both tabs show the bar with a top inset of $inset',
+          (tester) async {
+        setView(tester, padding: FakeViewPadding(top: inset));
+        await _Harness(_routes()).pump(tester);
+
+        expectBar(tester, inset: inset);
+        // The inset is not applied a second time to the tab body.
+        expect(tester.getRect(find.text('이번 주')).top, inset + 48 + 20);
+
+        await tester.tap(find.byIcon(Icons.queue_music_rounded));
+        await tester.pumpAndSettle();
+
+        expectBar(tester, inset: inset);
+        expect(tester.getRect(find.text('콘티')).top, inset + 48 + 20);
+      });
+    }
+
+    testWidgets('the tab body still reaches the bottom bar with a bottom inset',
+        (tester) async {
+      setView(tester, padding: const FakeViewPadding(top: 24, bottom: 34));
+      await _Harness(_routes()).pump(tester);
+
+      expect(
+        tester.getRect(find.byType(ListView)),
+        const Rect.fromLTRB(0, 24 + 48, 360, 800 - 56 - 34),
+      );
+    });
+
+    testWidgets('AC-3 FR-3 a muted 20 arrow sits 4 after the name',
+        (tester) async {
+      setView(tester);
+      await _Harness(_routes()).pump(tester);
+
+      final icon = tester.widget<Icon>(arrow);
+      expect(icon.size, 20);
+      expect(icon.color, const Color(0xFF6C6C75));
+      expect(tester.getSize(arrow), const Size(20, 20));
+      expect(
+        tester.getRect(arrow).left - tester.getRect(label()).right,
+        closeTo(4, 0.01),
+      );
+      final style = tester.widget<Text>(label()).style!;
+      expect(style.fontSize, 15);
+      expect(style.fontWeight, FontWeight.w500);
+      expect(style.color, const Color(0xFF1A1A1E));
+    });
+
+    testWidgets('AC-4 a long name is cut to one line at 360', (tester) async {
+      setView(tester);
+      await _Harness(_routes()).pump(tester);
+      final oneLine = tester.getSize(label()).height;
+
+      await tester.pumpWidget(const SizedBox());
+      await _Harness(
+        _routes(),
+        team: TeamSummary(
+          id: 't1',
+          name: '아주 긴 찬양팀 이름 ' * 8,
+          churchId: 'c1',
+          churchName: '은혜교회',
+          role: 'member',
+        ),
+      ).pump(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(label()).height, oneLine);
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: label(), matching: find.byType(RichText)),
+      );
+      expect(paragraph.overflow, TextOverflow.ellipsis);
+      expect(paragraph.didExceedMaxLines, isTrue);
+      expect(tester.getRect(arrow).right, inInclusiveRange(300, 340));
+      expect(tester.getRect(button).height, 48);
+    });
+
+    testWidgets('AC-5 the empty right end opens the sheet', (tester) async {
+      setView(tester);
+      await _Harness(_routes()).pump(tester);
+      expect(tester.getRect(arrow).right, lessThan(350));
+
+      await tester.tapAt(const Offset(358, 24));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(TeamSelector.joinOptionKey), findsOneWidget);
+    });
+
+    testWidgets('FR-6 nothing opaque covers the press effect', (tester) async {
+      setView(tester);
+      await _Harness(_routes()).pump(tester);
+
+      for (final type in [DecoratedBox, ColoredBox, Material]) {
+        expect(
+          find.descendant(of: bar(), matching: find.byType(type)),
+          findsNothing,
+          reason: '$type',
+        );
+      }
+    });
   });
 }
