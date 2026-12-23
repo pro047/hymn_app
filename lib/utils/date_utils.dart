@@ -15,11 +15,6 @@ class HymnDateUtils {
     return (daysFromFirstSunday ~/ 7) + 1;
   }
 
-  static List<String> weekLabelsInMonth(int year, int month) {
-    final count = weekCountInMonth(year, month);
-    return List.generate(count, (index) => '$month월 ${index + 1}주차');
-  }
-
   static MonthWeek monthWeek(DateTime date) {
     final year = date.year;
     final month = date.month;

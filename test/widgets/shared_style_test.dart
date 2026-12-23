@@ -3,9 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hymn_app/models/score_item.dart';
 import 'package:hymn_app/theme/app_theme.dart';
 import 'package:hymn_app/widgets/category_strip.dart';
+import 'package:hymn_app/widgets/panel.dart';
 import 'package:hymn_app/widgets/pill.dart';
 import 'package:hymn_app/widgets/score_row.dart';
-import 'package:hymn_app/widgets/search_field.dart';
 import 'package:hymn_app/widgets/soft_container.dart';
 
 const _line = Color(0x14000000);
@@ -59,16 +59,38 @@ void main() {
       (tester) async {
     await _pump(
       tester,
-      const ScoreRow(
-        item: ScoreItem(id: 'a', title: '빈 곡', subtitle: '', mood: ''),
+      const Panel(
+        child: ScoreRow(
+          item: ScoreItem(id: 'a', title: '빈 곡', subtitle: '', mood: ''),
+        ),
       ),
     );
 
     final row = find.byType(ScoreRow);
-    final ink = tester.widget<Ink>(
-      find.descendant(of: row, matching: find.byType(Ink)),
+    final panel = tester.widget<Material>(
+      find
+          .descendant(of: find.byType(Panel), matching: find.byType(Material))
+          .first,
     );
-    _expectOutlined(ink.decoration! as BoxDecoration, _line, 8);
+    expect(panel.color, const Color(0xFFFFFFFF));
+    expect(panel.elevation, 0);
+    expect(panel.clipBehavior, Clip.antiAlias);
+    expect(
+      panel.shape,
+      RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: const BorderSide(color: _line, width: 1),
+      ),
+    );
+    // The row itself draws no box; its only Container is the thumbnail.
+    expect(find.descendant(of: row, matching: find.byType(Ink)), findsNothing);
+    final thumbnail = tester.widget<Container>(
+      find.descendant(of: row, matching: find.byType(Container)),
+    );
+    expect(
+      (thumbnail.foregroundDecoration! as BoxDecoration).border,
+      Border.all(color: _lineStrong, width: 1),
+    );
     expect(
       _containerDecoration(tester, row).borderRadius,
       BorderRadius.circular(4),
@@ -86,16 +108,6 @@ void main() {
       _containerDecoration(tester, find.byType(SoftContainer)),
       _line,
       8,
-    );
-  });
-
-  testWidgets('AC-5 SearchField is outlined', (tester) async {
-    await _pump(tester, const SearchField());
-
-    _expectOutlined(
-      _containerDecoration(tester, find.byType(SearchField)),
-      _lineStrong,
-      6,
     );
   });
 

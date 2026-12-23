@@ -523,18 +523,15 @@ void main() {
     const accentInk = Color(0xFF4A54B0);
     const muted = Color(0xFF6C6C75);
     expect(tester.widget<Icon>(find.byIcon(icon)).color, on ? accentInk : muted);
-    final underline = tester.widget<AnimatedContainer>(
-      find.descendant(
-        of: find
-            .ancestor(of: find.byIcon(icon), matching: find.byType(Column))
-            .first,
-        matching: find.byType(AnimatedContainer),
-      ),
-    );
-    expect(
-      (underline.decoration! as BoxDecoration).color,
-      on ? accentInk : Colors.transparent,
-    );
+    final box = find
+        .ancestor(of: find.byIcon(icon), matching: find.byType(Container))
+        .first;
+    final decoration =
+        tester.widget<Container>(box).decoration! as BoxDecoration;
+    expect(decoration.color, on ? const Color(0x175E6AD2) : isNull);
+    expect(decoration.borderRadius, BorderRadius.circular(6));
+    expect(decoration.border, isNull);
+    expect(tester.getSize(box), const Size(64, 44));
   }
 
   testWidgets('F-4 AC-7 the bottom bar marks only the selected tab',
@@ -564,6 +561,26 @@ void main() {
 
     expectNavItem(tester, Icons.auto_awesome_mosaic_rounded, on: false);
     expectNavItem(tester, Icons.queue_music_rounded, on: true);
+  });
+
+  testWidgets('F-6 AC-11 the bottom bar is 56 high plus the device inset',
+      (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final h = _Harness(_routes());
+    await h.pump(tester);
+    final bar = find
+        .ancestor(
+          of: find.byKey(RootScreen.logoutButtonKey),
+          matching: find.byType(Container),
+        )
+        .first;
+    expect(tester.getSize(bar).height, 56);
+
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(bar).height, 90);
+    expect(tester.takeException(), isNull);
   });
 
   // A RenderFlex overflow is reported as an exception.
