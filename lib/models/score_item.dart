@@ -1,3 +1,5 @@
+import '../utils/date_utils.dart';
+
 class ScoreItem {
   final String id;
   final String title;
@@ -61,14 +63,14 @@ class ScoreItem {
   }
 }
 
-/// Sorts by date, keeping the input order for equal dates (List.sort is not
-/// stable). A null date sorts first.
+/// Sorts by calendar day, keeping the input order within a day (List.sort is
+/// not stable). A null date sorts first.
 List<ScoreItem> sortScoresByDate(Iterable<ScoreItem> items) {
   final indexed = items.toList().asMap().entries.toList();
   indexed.sort((a, b) {
-    final aDate = a.value.date ?? DateTime(0);
-    final bDate = b.value.date ?? DateTime(0);
-    final byDate = aDate.compareTo(bDate);
+    final aDay = HymnDateUtils.dayOf(a.value.date ?? DateTime(0));
+    final bDay = HymnDateUtils.dayOf(b.value.date ?? DateTime(0));
+    final byDate = aDay.compareTo(bDay);
     return byDate != 0 ? byDate : a.key.compareTo(b.key);
   });
   return [for (final entry in indexed) entry.value];

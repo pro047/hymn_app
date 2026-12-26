@@ -8,14 +8,14 @@ import 'package:hymn_app/theme/app_theme.dart';
 import 'package:hymn_app/widgets/panel.dart';
 import 'package:hymn_app/widgets/score_row.dart';
 
-// Same rule as HomeTab._upcomingSunday (lib/screens/home_tab.dart:26-33).
+// The day HomeTab shows when no song comes sooner.
 DateTime _upcomingSunday(DateTime now) {
   final daysUntilSunday = (7 - (now.weekday % 7)) % 7;
   return DateTime(now.year, now.month, now.day)
       .add(Duration(days: daysUntilSunday));
 }
 
-ScoreItem _item(String title, DateTime date, {String? downloadUrl}) =>
+ScoreItem _item(String title, DateTime? date, {String? downloadUrl}) =>
     ScoreItem(
       id: title,
       title: title,
@@ -29,6 +29,7 @@ Future<void> _pumpHome(
   WidgetTester tester,
   List<ScoreItem> scores, {
   double width = 800,
+  DateTime? now,
 }) async {
   tester.view.physicalSize = Size(width, 2400);
   tester.view.devicePixelRatio = 1.0;
@@ -36,7 +37,12 @@ Future<void> _pumpHome(
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light(),
-      home: Scaffold(body: HomeTab(scores: scores)),
+      home: Scaffold(
+        body: HomeTab(
+          scores: scores,
+          now: now == null ? DateTime.now : () => now,
+        ),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -125,8 +131,12 @@ void main() {
       (tester) async {
     await _pumpHome(tester, scores);
 
-    expect(find.text('이번 주'), findsOneWidget);
-    expect(find.text('이번 주 악보'), findsOneWidget);
+    expect(
+      find.text('${sunday.month}월 ${sunday.day}일(일)'),
+      findsOneWidget,
+    );
+    expect(find.text('이번 주'), findsNothing);
+    expect(find.text('이번 주 악보'), findsNothing);
     expect(find.text('곡명, 작곡가 검색'), findsNothing);
     expect(find.byIcon(Icons.search_rounded), findsNothing);
     expect(find.byIcon(Icons.notifications_none_rounded), findsNothing);
@@ -169,16 +179,27 @@ void main() {
     );
   });
 
-  testWidgets('F-6 FR-5 the week and 악보 없음 share one line', (tester) async {
-    await _pumpHome(tester, [_item('song-B', sunday)]);
+  testWidgets('F-9 D:3 a row has no week text; a blank one says 악보 없음',
+      (tester) async {
+    await _pumpHome(tester, [
+      _item('song-A', sunday, downloadUrl: 'scores/a.png'),
+      _item('song-B', sunday),
+    ]);
 
-    final week = find.textContaining(RegExp(r'^\d+월 \d주차$'));
-    expect(week, findsOneWidget);
-    expect(find.text(' · '), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('악보 없음')).dy,
-      tester.getTopLeft(week).dy,
-    );
+    List<String?> texts(int row) => tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byType(ScoreRow).at(row),
+            matching: find.byType(Text),
+          ),
+        )
+        .map((text) => text.data)
+        // The thumbnail's error text; the test image does not exist.
+        .where((text) => text != '이미지 로딩 실패')
+        .toList();
+    expect(find.textContaining('주차'), findsNothing);
+    expect(texts(0), ['song-A']);
+    expect(texts(1), ['song-B', '악보 없음']);
   });
 
   testWidgets('F-6 AC-10 an empty week says so inside the panel',
@@ -188,7 +209,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(Panel),
-        matching: find.text('이번 주 콘티가 없습니다'),
+        matching: find.text('콘티가 없습니다'),
       ),
       findsOneWidget,
     );
@@ -204,5 +225,52 @@ void main() {
     expect(text.maxLines, isNull);
     expect(text.overflow, isNull);
     expect(tester.getSize(find.byType(ScoreRow)).height, greaterThan(56));
+  });
+
+  testWidgets('F-9 AC-2 AC-3 only the first day shows, in server order',
+      (tester) async {
+    await _pumpHome(
+      tester,
+      [
+        _item('sun', DateTime(2026, 12, 27)),
+        _item('wed-2', DateTime(2026, 12, 30, 19)),
+        _item('wed-1', DateTime(2026, 12, 30, 9)),
+        _item('no-date', null),
+        _item('next-sun', DateTime(2027, 1, 3)),
+      ],
+      now: DateTime(2026, 12, 28, 23, 59),
+    );
+
+    final title = find.text('12월 30일(수)');
+    expect(title, findsOneWidget);
+    expect(_rowTitles(tester), ['wed-2', 'wed-1']);
+
+    // FR-3
+    final style = tester.widget<Text>(title).style!;
+    expect(style.fontSize, 20);
+    expect(style.fontWeight, FontWeight.w500);
+    expect(
+      tester.getRect(find.byType(Panel)).top - tester.getRect(title).bottom,
+      16,
+    );
+  });
+
+  testWidgets('F-9 AC-4 an empty upcoming Sunday wins over a later song',
+      (tester) async {
+    await _pumpHome(
+      tester,
+      [_item('christmas', DateTime(2026, 12, 25))],
+      now: DateTime(2026, 12, 1),
+    );
+
+    expect(find.text('12월 6일(일)'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(Panel),
+        matching: find.text('콘티가 없습니다'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(ScoreRow), findsNothing);
   });
 }
