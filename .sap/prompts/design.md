@@ -1,12 +1,13 @@
 ### 이번 과제
 
-기능 PRD `docs/prd/f-8-self-update.md` 가 정본이다(셸이 본문을 주입한다). 수용 기준 ID(AC-1 ~ AC-14)를 그대로 ACCEPTANCE_IDS 로 쓴다.
-AC-12(릴리스 빌드)와 AC-13(실기기)은 파이프라인 안에서 확인할 수 없다 — `[사실]` 줄로 적는다.
-PRD 10절은 이미 결정됐다. 다시 `[결정]` 으로 올리지 않는다. PRD 11절 두 줄은 `[결정]` 으로 올린다.
-버전 정보와 APK 요청은 API 서버가 아니라 고정 주소로 가므로 아래 "`ApiClient` 하나를 거친다" 의 예외다.
-Kotlin(`MainActivity.kt`) · `AndroidManifest.xml` · `android/app/src/main/res` 는 고쳐도 된다. 서명 설정(`signingConfigs` · `key.properties`)은 읽거나 고치지 않는다.
-`flutter test` 는 Kotlin 을 컴파일하지 않는다. 네이티브 코드는 가장 작게 두고 판단 로직은 Dart 에 둔다.
-기존 테스트의 기대값은 하나도 바꾸지 않는다.
+기능 PRD `docs/prd/f-9-weekday-conti.md` 가 정본이다(셸이 본문을 주입한다). 수용 기준 ID(AC-1 ~ AC-15)를 그대로 ACCEPTANCE_IDS 로 쓴다.
+AC-15(캡처)는 파이프라인 안에서 확인할 수 없다 — `[사실]` 줄로 적는다.
+PRD 10절은 이미 결정됐다. 다시 `[결정]` 으로 올리지 않는다. PRD 11절 한 줄은 `[결정]` 으로 올린다.
+기존 테스트의 기대값은 PRD 5절에 적힌 동작만 바꾼다(사람 승인).
+서버의 `week_of` 는 이제 주일이 아니라 그 콘티의 날짜다(hymn develop 에 병합됨, 운영 배포 전).
+날짜 계산 테스트는 시계를 주입해 오늘을 고정한다. 실제 오늘에 기대는 테스트를 새로 만들지 않는다.
+네이티브 코드(`android/` · `ios/`)는 고치지 않는다.
+PRD 8절은 범위 밖으로 이미 결정됐다 — BLOCKED 사유로 되돌리지 않는다.
 
 ### 이 저장소
 
