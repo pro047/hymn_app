@@ -1,11 +1,26 @@
 class HymnDateUtils {
-  static int weekOfMonthSundayStart(DateTime date) {
-    return monthWeek(date).week;
-  }
+  static const _weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
-  static String monthWeekLabel(DateTime date) {
-    final info = monthWeek(date);
-    return '${info.month}월 ${info.week}주차';
+  /// Such as "12월 30일(수)".
+  static String dayLabel(DateTime date) =>
+      '${date.month}월 ${date.day}일(${_weekdays[date.weekday % 7]})';
+
+  /// [date] without its time.
+  static DateTime dayOf(DateTime date) =>
+      DateTime(date.year, date.month, date.day);
+
+  /// The service day to show first: the earliest of [dates] from today on, or
+  /// the upcoming Sunday (today included) when that comes sooner.
+  static DateTime firstDayToShow(Iterable<DateTime?> dates, DateTime now) {
+    final today = dayOf(now);
+    final daysUntilSunday = (7 - today.weekday) % 7;
+    var first = DateTime(today.year, today.month, today.day + daysUntilSunday);
+    for (final date in dates) {
+      if (date == null) continue;
+      final day = dayOf(date);
+      if (!day.isBefore(today) && day.isBefore(first)) first = day;
+    }
+    return first;
   }
 
   static int weekCountInMonth(int year, int month) {

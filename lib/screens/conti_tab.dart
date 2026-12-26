@@ -31,8 +31,8 @@ class _ContiTabState extends State<ContiTab> {
   @override
   void initState() {
     super.initState();
-    final now = widget.now();
-    _selectMonth(now.year, now.month);
+    final first = _firstWeek();
+    _selectMonth(first.year, first.month);
   }
 
   /// [month] may be 0 or 13; DateTime rolls it over to the adjacent year.
@@ -52,13 +52,7 @@ class _ContiTabState extends State<ContiTab> {
       month: _month.month,
       week: _selectedWeekIndex + 1,
     );
-    final items = sortScoresByDate(
-      widget.scores.where(
-        (item) =>
-            item.date != null &&
-            HymnDateUtils.monthWeek(item.date!) == selectedWeek,
-      ),
-    );
+    final days = _itemsByDay(selectedWeek).entries.toList();
 
     return SafeArea(
       child: RefreshIndicator(
@@ -85,7 +79,12 @@ class _ContiTabState extends State<ContiTab> {
                     onSelected: (index) =>
                         setState(() => _selectedWeekIndex = index),
                   ),
-                  ScoreRows(items: items),
+                  if (days.isEmpty) const ScoreRows(items: []),
+                  for (var i = 0; i < days.length; i++) ...[
+                    // The header above the first day already ends in a line.
+                    _DayLine(day: days[i].key, hasTopLine: i > 0),
+                    ScoreRows(items: days[i].value),
+                  ],
                 ],
               ),
             ),
@@ -95,22 +94,31 @@ class _ContiTabState extends State<ContiTab> {
     );
   }
 
-  int _defaultWeekIndex(DateTime month) {
-    final upcomingSunday = _upcomingSunday(widget.now());
-    if (upcomingSunday.year == month.year &&
-        upcomingSunday.month == month.month) {
-      return HymnDateUtils.weekOfMonthSundayStart(upcomingSunday) - 1;
+  /// Songs of [week] by calendar day, earliest first.
+  Map<DateTime, List<ScoreItem>> _itemsByDay(MonthWeek week) {
+    final byDay = <DateTime, List<ScoreItem>>{};
+    for (final item in sortScoresByDate(widget.scores)) {
+      if (item.date == null) continue;
+      final day = HymnDateUtils.dayOf(item.date!);
+      if (HymnDateUtils.monthWeek(day) != week) continue;
+      byDay.putIfAbsent(day, () => []).add(item);
     }
-    return 0;
+    return byDay;
   }
 
-  DateTime _upcomingSunday(DateTime date) {
-    final daysUntilSunday = (7 - (date.weekday % 7)) % 7;
-    return DateTime(
-      date.year,
-      date.month,
-      date.day,
-    ).add(Duration(days: daysUntilSunday));
+  /// The week of the day to show first.
+  MonthWeek _firstWeek() => HymnDateUtils.monthWeek(
+        HymnDateUtils.firstDayToShow(
+          widget.scores.map((item) => item.date),
+          widget.now(),
+        ),
+      );
+
+  int _defaultWeekIndex(DateTime month) {
+    final first = _firstWeek();
+    return first.year == month.year && first.month == month.month
+        ? first.week - 1
+        : 0;
   }
 }
 
@@ -209,6 +217,33 @@ class _ContiHeader extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _DayLine extends StatelessWidget {
+  final DateTime day;
+  final bool hasTopLine;
+
+  const _DayLine({required this.day, required this.hasTopLine});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.cardTint,
+        border: hasTopLine
+            ? const Border(top: BorderSide(color: AppColors.line))
+            : null,
+      ),
+      child: Text(
+        HymnDateUtils.dayLabel(day),
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: AppColors.inkSub,
+              fontWeight: FontWeight.w500,
+            ),
       ),
     );
   }

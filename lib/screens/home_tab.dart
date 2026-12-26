@@ -8,32 +8,26 @@ class HomeTab extends StatelessWidget {
   final List<ScoreItem> scores;
   final Future<void> Function()? onRefresh;
 
-  const HomeTab({super.key, required this.scores, this.onRefresh});
+  /// Clock, replaced in tests.
+  final DateTime Function() now;
 
-  List<ScoreItem> _filterWeeklyScores(DateTime now) {
-    final nextSundayWeek = HymnDateUtils.monthWeek(_upcomingSunday(now));
-    return scores.where((item) {
-      if (item.date == null) {
-        return false;
-      }
-      final itemWeek = HymnDateUtils.monthWeek(item.date!);
-      return itemWeek == nextSundayWeek;
-    }).toList();
-  }
-
-  DateTime _upcomingSunday(DateTime date) {
-    final daysUntilSunday = (7 - (date.weekday % 7)) % 7;
-    return DateTime(
-      date.year,
-      date.month,
-      date.day,
-    ).add(Duration(days: daysUntilSunday));
-  }
+  const HomeTab({
+    super.key,
+    required this.scores,
+    this.onRefresh,
+    this.now = DateTime.now,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final weeklyScores = _filterWeeklyScores(DateTime.now());
+    final day = HymnDateUtils.firstDayToShow(
+      scores.map((item) => item.date),
+      now(),
+    );
+    final items = [
+      for (final item in scores)
+        if (item.date != null && HymnDateUtils.dayOf(item.date!) == day) item,
+    ];
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: onRefresh ?? () async {},
@@ -41,11 +35,12 @@ class HomeTab extends StatelessWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(20),
           children: [
-            Text('이번 주', style: textTheme.headlineLarge),
+            Text(
+              HymnDateUtils.dayLabel(day),
+              style: Theme.of(context).textTheme.headlineLarge,
+            ),
             const SizedBox(height: 16),
-            Text('이번 주 악보', style: textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Panel(child: ScoreRows(items: weeklyScores)),
+            Panel(child: ScoreRows(items: items)),
           ],
         ),
       ),

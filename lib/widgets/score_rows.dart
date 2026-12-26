@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import '../models/score_item.dart';
 import '../screens/score_pager_screen.dart';
 import '../theme/app_theme.dart';
-import '../utils/date_utils.dart';
 import 'score_row.dart';
 
 /// Score rows split by lines, or the empty message. Placed inside a Panel.
+/// The pager turns through [items] only, so pass the songs of one day.
 class ScoreRows extends StatelessWidget {
   final List<ScoreItem> items;
 
@@ -17,7 +17,7 @@ class ScoreRows extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
         child: Text(
-          '이번 주 콘티가 없습니다',
+          '콘티가 없습니다',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       );
@@ -29,7 +29,7 @@ class ScoreRows extends StatelessWidget {
           if (i > 0)
             const Divider(height: 1, thickness: 1, color: AppColors.line),
           ScoreRow(
-            item: _withWeekLabel(items[i]),
+            item: items[i],
             onTap: () => _openPager(context, items[i]),
           ),
         ],
@@ -44,22 +44,6 @@ class ScoreRows extends StatelessWidget {
         items: items,
         initialIndex: initialIndex < 0 ? 0 : initialIndex,
       ),
-    );
-  }
-
-  ScoreItem _withWeekLabel(ScoreItem item) {
-    if (item.date == null) {
-      return item;
-    }
-    return ScoreItem(
-      id: item.id,
-      title: item.title,
-      subtitle: HymnDateUtils.monthWeekLabel(item.date!),
-      mood: item.mood,
-      date: item.date,
-      fileUri: item.fileUri,
-      fileUrl: item.fileUrl,
-      downloadUrl: item.downloadUrl,
     );
   }
 }

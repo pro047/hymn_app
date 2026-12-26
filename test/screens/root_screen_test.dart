@@ -121,6 +121,9 @@ Future<http.Response> Function(http.Request) _routes({
   };
 }
 
+/// The home title; with no songs it is the upcoming Sunday.
+Finder _homeTitle() => find.textContaining(RegExp(r'^\d+월 \d+일\(일\)$'));
+
 Future<void> _openSelector(WidgetTester tester) async {
   await tester.tap(find.byKey(TeamSelector.buttonKey));
   await tester.pumpAndSettle();
@@ -596,7 +599,7 @@ void main() {
 
     final h = _Harness(_routes());
     await h.pump(tester);
-    expect(find.text('이번 주'), findsOneWidget);
+    expect(_homeTitle(), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.byIcon(Icons.queue_music_rounded));
@@ -648,7 +651,7 @@ void main() {
 
         expectBar(tester, inset: inset);
         // The inset is not applied a second time to the tab body.
-        expect(tester.getRect(find.text('이번 주')).top, inset + 48 + 20);
+        expect(tester.getRect(_homeTitle()).top, inset + 48 + 20);
 
         await tester.tap(find.byIcon(Icons.queue_music_rounded));
         await tester.pumpAndSettle();
