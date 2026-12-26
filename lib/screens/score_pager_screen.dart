@@ -5,6 +5,15 @@ import 'package:hymn_app/theme/app_theme.dart';
 import 'package:hymn_app/widgets/score_cached_image.dart';
 import 'package:hymn_app/widgets/score_row.dart';
 
+/// Its own type so that the update check can tell a score is open.
+class ScorePagerRoute extends MaterialPageRoute<void> {
+  ScorePagerRoute({required List<ScoreItem> items, required int initialIndex})
+      : super(
+          builder: (_) =>
+              ScorePagerScreen(items: items, initialIndex: initialIndex),
+        );
+}
+
 class ScorePagerScreen extends StatefulWidget {
   final List<ScoreItem> items;
   final int initialIndex;
