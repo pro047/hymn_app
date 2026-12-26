@@ -15,8 +15,11 @@ class ScoreImageCacheService {
     ];
   }
 
-  static Future<void> prefetchUrls(Iterable<String> urls) async {
-    final manager = DefaultCacheManager();
+  static Future<void> prefetchUrls(
+    Iterable<String> urls, {
+    BaseCacheManager? cacheManager,
+  }) async {
+    final manager = cacheManager ?? DefaultCacheManager();
     final seen = <String>{};
 
     for (final url in urls) {
@@ -30,8 +33,8 @@ class ScoreImageCacheService {
       try {
         await manager.downloadFile(url, force: false);
       } catch (error) {
-        debugPrint('Score image prefetch failed: $url');
-        debugPrint('Error: $error');
+        // The url and the error text can carry a signed url.
+        debugPrint('Score image prefetch failed: ${error.runtimeType}');
       }
     }
   }

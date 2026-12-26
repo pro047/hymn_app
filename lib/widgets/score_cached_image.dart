@@ -39,8 +39,8 @@ class ScoreCachedImage extends StatelessWidget {
       placeholder: (context, _) =>
           const Center(child: CircularProgressIndicator()),
       errorWidget: (context, url, error) {
-        debugPrint('Score image load failed: $url');
-        debugPrint('Error: $error');
+        // The url and the error text can carry a signed url.
+        debugPrint('Score image load failed: ${error.runtimeType}');
         return const Center(child: Text('이미지 로딩 실패'));
       },
     );
