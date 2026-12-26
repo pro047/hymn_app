@@ -40,11 +40,9 @@ class ScoreRows extends StatelessWidget {
   void _openPager(BuildContext context, ScoreItem item) {
     final initialIndex = items.indexWhere((x) => x.id == item.id);
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ScorePagerScreen(
-          items: items,
-          initialIndex: initialIndex < 0 ? 0 : initialIndex,
-        ),
+      ScorePagerRoute(
+        items: items,
+        initialIndex: initialIndex < 0 ? 0 : initialIndex,
       ),
     );
   }
