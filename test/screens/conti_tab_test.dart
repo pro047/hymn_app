@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hymn_app/models/score_item.dart';
@@ -531,4 +532,25 @@ void main() {
       expect(tester.widget<Text>(find.text(title)).maxLines, isNull);
     });
   }
+
+  testWidgets('A11 week buttons grow with the text size', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pumpConti(tester, width: 360);
+
+    for (var i = 1; i <= 4; i++) {
+      final label = find.text('$i주차');
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: label, matching: find.byType(RichText)),
+      );
+      // The height the text needs at the width it was given.
+      final needed = paragraph.getMaxIntrinsicHeight(paragraph.size.width);
+      final button = tester.getRect(
+        find.ancestor(of: label, matching: find.byType(InkWell)).first,
+      );
+      expect(button.height, greaterThanOrEqualTo(needed));
+      expect(paragraph.size.height, needed);
+    }
+    expect(tester.takeException(), isNull);
+  });
 }

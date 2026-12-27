@@ -6,7 +6,8 @@ import '../widgets/score_rows.dart';
 
 class HomeTab extends StatelessWidget {
   final List<ScoreItem> scores;
-  final Future<void> Function()? onRefresh;
+  /// Loads the list again. Null when that failed.
+  final Future<List<ScoreItem>?> Function()? onRefresh;
 
   /// Clock, replaced in tests.
   final DateTime Function() now;
@@ -40,7 +41,7 @@ class HomeTab extends StatelessWidget {
               style: Theme.of(context).textTheme.headlineLarge,
             ),
             const SizedBox(height: 16),
-            Panel(child: ScoreRows(items: items)),
+            Panel(child: ScoreRows(items: items, onReload: onRefresh)),
           ],
         ),
       ),

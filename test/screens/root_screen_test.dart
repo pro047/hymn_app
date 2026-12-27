@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -13,6 +15,7 @@ import 'package:hymn_app/data/token_storage.dart';
 import 'package:hymn_app/models/team_summary.dart';
 import 'package:hymn_app/screens/join_team_screen.dart';
 import 'package:hymn_app/screens/root_screen.dart';
+import 'package:hymn_app/screens/score_pager_screen.dart';
 import 'package:hymn_app/theme/app_theme.dart';
 import 'package:hymn_app/widgets/team_selector.dart';
 
@@ -47,11 +50,13 @@ class _Harness {
     this.handler, {
     Future<void> Function()? onLogout,
     this.team = _t1,
+    this.now = DateTime.now,
   }) : _onLogout = onLogout;
 
   final Future<http.Response> Function(http.Request request) handler;
   final Future<void> Function()? _onLogout;
   final TeamSummary team;
+  final DateTime Function() now;
   final List<http.Request> requests = [];
   final List<List<String>> prefetched = [];
   final List<TeamSummary> selected = [];
@@ -92,6 +97,7 @@ class _Harness {
           onJoined: joined.add,
           onAlreadyMember: () => alreadyMember++,
           prefetch: (urls) async => prefetched.add(urls.toList()),
+          now: now,
         ),
       ),
     );
@@ -151,6 +157,54 @@ IconButton _logoutButton(WidgetTester tester) => tester.widget<IconButton>(
         matchRoot: true,
       ),
     );
+
+/// Taps [button] and confirms the dialog.
+Future<void> _logoutWith(WidgetTester tester, Finder button) async {
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(FilledButton, '로그아웃'));
+  await tester.pump();
+}
+
+const _refreshFailed = '새로고침하지 못했어요';
+
+Future<void> _pull(WidgetTester tester) async {
+  await tester.fling(find.byType(ListView), const Offset(0, 400), 1500);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _resume(WidgetTester tester) async {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+  await tester.pumpAndSettle();
+}
+
+/// Fails every image and records the urls it was asked for.
+class _FailingImages implements BaseCacheManager {
+  final List<String> urls = [];
+
+  @override
+  Stream<FileResponse> getFileStream(
+    String url, {
+    String? key,
+    Map<String, String>? headers,
+    bool withProgress = false,
+  }) {
+    urls.add(url);
+    return Stream.error(Exception('403'));
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   // AC-5 (F-1 AC-9): a non-401 failure keeps the error screen and retry,
@@ -236,8 +290,7 @@ void main() {
     final h = _Harness((_) async => _json([]), onLogout: () => pending.future);
     await h.pump(tester);
 
-    await tester.tap(find.byKey(RootScreen.logoutButtonKey));
-    await tester.pump();
+    await _logoutWith(tester, find.byKey(RootScreen.logoutButtonKey));
 
     expect(h.logouts, 1);
     expect(_logoutButton(tester).onPressed, isNull);
@@ -742,5 +795,242 @@ void main() {
         );
       }
     });
+  });
+
+  group('refresh', () {
+    final now = DateTime(2026, 12, 23);
+    http.Response songs() => _json([
+          {'id': 's1', 'title': 'sunday', 'date': '2026-12-27'},
+          {'id': 's2', 'title': 'january', 'date': '2027-01-10'},
+        ]);
+
+    testWidgets('A1 the list stays while refreshing and after a failure',
+        (tester) async {
+      var answer = Future.value(songs());
+      final h = _Harness((_) => answer, now: () => now);
+      await h.pump(tester);
+
+      final pending = Completer<http.Response>();
+      answer = pending.future;
+      await tester.fling(find.byType(ListView), const Offset(0, 400), 1500);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(h.requests, hasLength(2));
+      expect(find.text('sunday'), findsOneWidget);
+
+      pending.complete(http.Response('boom', 500));
+      await tester.pumpAndSettle();
+
+      expect(find.text('sunday'), findsOneWidget);
+      expect(find.text(_refreshFailed), findsOneWidget);
+      expect(find.text('악보를 불러오지 못했어요'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('A1 a refresh keeps the month and the week, then shows new songs',
+        (tester) async {
+      var status = 200;
+      var body = songs();
+      final h = _Harness(
+        (_) async => status == 200 ? body : http.Response('boom', status),
+        now: () => now,
+      );
+      await h.pump(tester);
+      await tester.tap(find.byIcon(Icons.queue_music_rounded));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('다음 달'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2주차'));
+      await tester.pumpAndSettle();
+      expect(find.text('january'), findsOneWidget);
+
+      status = 500;
+      await _pull(tester);
+      expect(h.requests, hasLength(2));
+      expect(find.text('2027년 1월'), findsOneWidget);
+      expect(find.text('january'), findsOneWidget);
+
+      status = 200;
+      body = _json([
+        {'id': 's3', 'title': 'new song', 'date': '2027-01-10'},
+      ]);
+      await _pull(tester);
+      expect(find.text('2027년 1월'), findsOneWidget);
+      expect(find.text('new song'), findsOneWidget);
+    });
+
+    testWidgets('A1 switching tabs keeps the chosen month and week',
+        (tester) async {
+      await _Harness((_) async => songs(), now: () => now).pump(tester);
+      await tester.tap(find.byIcon(Icons.queue_music_rounded));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('다음 달'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2주차'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.auto_awesome_mosaic_rounded));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.queue_music_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2027년 1월'), findsOneWidget);
+      expect(find.text('january'), findsOneWidget);
+    });
+
+    for (final (status, unauthorized, gone) in [(401, 1, 0), (404, 0, 1)]) {
+      testWidgets('A1 a refresh $status is handed over without a message',
+          (tester) async {
+        var answer = songs();
+        final h = _Harness(_routes(scores: (_) async => answer));
+        await h.pump(tester);
+
+        answer = _json({'detail': 'no'}, status);
+        await _pull(tester);
+
+        expect(h.unauthorized, unauthorized);
+        expect(h.teamGone, gone);
+        expect(find.text(_refreshFailed), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('A5 coming back after 10 minutes refreshes quietly',
+        (tester) async {
+      var clock = now;
+      var answer = songs();
+      final h = _Harness((_) async => answer, now: () => clock);
+      await h.pump(tester);
+
+      clock = now.add(const Duration(minutes: 9, seconds: 59));
+      await _resume(tester);
+      expect(h.requests, hasLength(1));
+
+      clock = now.add(const Duration(minutes: 10));
+      answer = http.Response('boom', 500);
+      await _resume(tester);
+      expect(h.requests, hasLength(2));
+      expect(find.text('sunday'), findsOneWidget);
+      expect(find.text(_refreshFailed), findsNothing);
+
+      // The failure did not count, so the next return tries again.
+      answer = _json([
+        {'id': 's3', 'title': 'new song', 'date': '2026-12-27'},
+      ]);
+      await _resume(tester);
+      expect(h.requests, hasLength(3));
+      expect(find.text('new song'), findsOneWidget);
+
+      await _resume(tester);
+      expect(h.requests, hasLength(3));
+    });
+
+    group('A8 다시 시도 on a score', () {
+      late _FailingImages images;
+      // Not restored: reading the original would open the real cache.
+      setUp(() => CachedNetworkImageProvider.defaultCacheManager =
+          images = _FailingImages());
+
+      http.Response signed(String signature) => _json([
+            {
+              'id': 's1',
+              'title': 'sunday',
+              'date': '2026-12-27',
+              'download_url': 'https://s3.test/a.png?sig=$signature',
+            },
+          ]);
+
+      Future<void> tapRetry(WidgetTester tester) async {
+        await tester.tap(find.text('다시 시도'));
+        // The double tap recognizer above holds the tap for a moment.
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('draws again with the new signed url', (tester) async {
+        var answer = signed('old');
+        final h = _Harness((_) async => answer, now: () => now);
+        await h.pump(tester);
+        await tester.tap(find.text('sunday'));
+        await tester.pumpAndSettle();
+        expect(images.urls, everyElement(endsWith('sig=old')));
+
+        answer = signed('new');
+        images.urls.clear();
+        await tapRetry(tester);
+
+        expect(h.requests, hasLength(2));
+        // Once on the open score, once on the row below it.
+        expect(images.urls, contains('https://s3.test/a.png?sig=new'));
+        expect(find.byType(ScorePagerScreen), findsOneWidget);
+        expect(find.text('다시 시도'), findsOneWidget);
+      });
+
+      testWidgets('a 401 closes the score and hands over', (tester) async {
+        var answer = signed('old');
+        final h = _Harness(_routes(scores: (_) async => answer),
+            now: () => now);
+        await h.pump(tester);
+        await tester.tap(find.text('sunday'));
+        await tester.pumpAndSettle();
+
+        answer = _json({'detail': 'expired'}, 401);
+        await tapRetry(tester);
+
+        expect(h.unauthorized, 1);
+        expect(find.byType(ScorePagerScreen), findsNothing);
+      });
+    });
+  });
+
+  testWidgets('A9 logout asks first; 취소 keeps the session', (tester) async {
+    final h = _Harness(_routes());
+    await h.pump(tester);
+
+    await tester.tap(find.byKey(RootScreen.logoutButtonKey));
+    await tester.pumpAndSettle();
+    expect(h.logouts, 0);
+    await tester.tap(find.widgetWithText(TextButton, '취소'));
+    await tester.pumpAndSettle();
+    expect(h.logouts, 0);
+    expect(_logoutButton(tester).onPressed, isNotNull);
+
+    await _logoutWith(tester, find.byKey(RootScreen.logoutButtonKey));
+    expect(h.logouts, 1);
+  });
+
+  testWidgets('A9 the load error screen can log out', (tester) async {
+    final h = _Harness((_) async => http.Response('boom', 500));
+    await h.pump(tester);
+
+    await _logoutWith(tester, find.widgetWithText(TextButton, '로그아웃'));
+    expect(h.logouts, 1);
+  });
+
+  testWidgets('A10 the tabs have a name and a selected state', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _Harness(_routes()).pump(tester);
+
+    void expectTabs({required bool home}) {
+      for (final (label, on) in [('홈', home), ('콘티', !home)]) {
+        expect(
+          tester.getSemantics(
+            find.byIcon(label == '홈'
+                ? Icons.auto_awesome_mosaic_rounded
+                : Icons.queue_music_rounded),
+          ),
+          isSemantics(
+              label: label, isButton: true, isSelected: on, hasTapAction: true),
+        );
+      }
+    }
+
+    expectTabs(home: true);
+    expect(find.text('홈'), findsNothing);
+    await tester.tap(find.byIcon(Icons.queue_music_rounded));
+    await tester.pumpAndSettle();
+    expectTabs(home: false);
+    semantics.dispose();
   });
 }

@@ -9,7 +9,10 @@ import 'score_row.dart';
 class ScoreRows extends StatelessWidget {
   final List<ScoreItem> items;
 
-  const ScoreRows({super.key, required this.items});
+  /// Loads the list again for new image urls. Null when that failed.
+  final Future<List<ScoreItem>?> Function()? onReload;
+
+  const ScoreRows({super.key, required this.items, this.onReload});
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +46,7 @@ class ScoreRows extends StatelessWidget {
       ScorePagerRoute(
         items: items,
         initialIndex: initialIndex < 0 ? 0 : initialIndex,
+        onReload: onReload,
       ),
     );
   }

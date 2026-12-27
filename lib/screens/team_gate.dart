@@ -5,6 +5,7 @@ import '../data/scores_api.dart';
 import '../data/team_api.dart';
 import '../data/team_storage.dart';
 import '../models/team_summary.dart';
+import '../widgets/logout_button.dart';
 import 'no_team_screen.dart';
 import 'root_screen.dart';
 import 'team_pick_screen.dart';
@@ -164,6 +165,8 @@ class _TeamGateState extends State<TeamGate> {
                   onPressed: () => _land(afterConflict: false),
                   child: const Text('다시 시도'),
                 ),
+                const SizedBox(height: 12),
+                LogoutButton(onLogout: widget.onLogout),
               ],
             ),
           ),
@@ -177,7 +180,11 @@ class _TeamGateState extends State<TeamGate> {
           onUnauthorized: widget.onUnauthorized,
         );
       case _GateState.pick:
-        return TeamPickScreen(teams: _teams, onPicked: _enter);
+        return TeamPickScreen(
+          teams: _teams,
+          onPicked: _enter,
+          onLogout: widget.onLogout,
+        );
       case _GateState.team:
         final team = _team!;
         return RootScreen(

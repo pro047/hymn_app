@@ -115,6 +115,21 @@ void main() {
     );
   });
 
+  test('A6 get gives up after the client timeout', () async {
+    final client = ApiClient(
+      baseUrl: _baseUrl,
+      timeout: const Duration(milliseconds: 20),
+      httpClient: MockClient((_) => Completer<http.Response>().future),
+    );
+
+    await expectLater(
+      client.get('scores').timeout(const Duration(seconds: 1),
+          onTimeout: () => fail('get never gave up')),
+      throwsA(isA<TimeoutException>()),
+    );
+    expect(ApiClient.defaultTimeout, const Duration(seconds: 15));
+  });
+
   test('ApiException body defaults to an empty string', () {
     final e = ApiException(500, 'scores', _baseUrl);
     expect(e.body, '');

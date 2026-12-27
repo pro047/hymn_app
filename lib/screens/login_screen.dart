@@ -90,41 +90,48 @@ class _LoginScreenState extends State<LoginScreen> {
                   borderRadius: AppRadius.panel,
                   border: Border.all(color: AppColors.line),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    LabeledTextField(
-                      label: '이메일',
-                      fieldKey: LoginScreen.emailFieldKey,
-                      controller: _email,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      autocorrect: false,
-                    ),
-                    const SizedBox(height: 16),
-                    LabeledTextField(
-                      label: '비밀번호',
-                      fieldKey: LoginScreen.passwordFieldKey,
-                      controller: _password,
-                      obscureText: true,
-                      onSubmitted: (_) => _submit(),
-                    ),
-                    const SizedBox(height: 20),
-                    FilledButton(
-                      key: LoginScreen.submitButtonKey,
-                      onPressed: _submitting ? null : _submit,
-                      child: const Text('로그인'),
-                    ),
-                    if (error != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        error,
-                        key: LoginScreen.errorTextKey,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: AppColors.danger),
+                child: AutofillGroup(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      LabeledTextField(
+                        label: '이메일',
+                        fieldKey: LoginScreen.emailFieldKey,
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        autocorrect: false,
+                        autofillHints: const [
+                          AutofillHints.username,
+                          AutofillHints.email,
+                        ],
                       ),
+                      const SizedBox(height: 16),
+                      LabeledTextField(
+                        label: '비밀번호',
+                        fieldKey: LoginScreen.passwordFieldKey,
+                        controller: _password,
+                        obscureText: true,
+                        autofillHints: const [AutofillHints.password],
+                        onSubmitted: (_) => _submit(),
+                      ),
+                      const SizedBox(height: 20),
+                      FilledButton(
+                        key: LoginScreen.submitButtonKey,
+                        onPressed: _submitting ? null : _submit,
+                        child: const Text('로그인'),
+                      ),
+                      if (error != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          error,
+                          key: LoginScreen.errorTextKey,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppColors.danger),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

@@ -14,6 +14,7 @@ class LabeledTextField extends StatelessWidget {
     this.autocorrect = true,
     this.obscureText = false,
     this.onSubmitted,
+    this.autofillHints,
   });
 
   final String label;
@@ -24,6 +25,7 @@ class LabeledTextField extends StatelessWidget {
   final bool autocorrect;
   final bool obscureText;
   final ValueChanged<String>? onSubmitted;
+  final Iterable<String>? autofillHints;
 
   static OutlineInputBorder _border(Color color) => OutlineInputBorder(
         borderRadius: AppRadius.control,
@@ -52,6 +54,7 @@ class LabeledTextField extends StatelessWidget {
             autocorrect: autocorrect,
             obscureText: obscureText,
             onSubmitted: onSubmitted,
+            autofillHints: autofillHints,
             // A 20 line plus 12 above and below makes the box 44 high.
             style: textTheme.bodyMedium?.copyWith(height: 20 / 15),
             decoration: InputDecoration(

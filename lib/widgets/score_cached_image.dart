@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../services/score_image_cache_service.dart';
 
 class ScoreCachedImage extends StatelessWidget {
   final String imageUrl;
@@ -7,12 +8,16 @@ class ScoreCachedImage extends StatelessWidget {
   final double? width;
   final double? height;
 
+  /// Shown when the image cannot be loaded.
+  final Widget error;
+
   const ScoreCachedImage({
     super.key,
     required this.imageUrl,
     this.fit = BoxFit.contain,
     this.width,
     this.height,
+    this.error = const Center(child: Text('이미지 로딩 실패')),
   });
 
   @override
@@ -26,13 +31,17 @@ class ScoreCachedImage extends StatelessWidget {
         errorBuilder: (context, error, stackTrace) {
           debugPrint('Score image load failed: $imageUrl');
           debugPrint('Error: $error');
-          return const Center(child: Text('이미지 로딩 실패'));
+          return this.error;
         },
       );
     }
 
     return CachedNetworkImage(
+      // A new signature keeps the cache key, so a failed image would not try
+      // the new url without this.
+      key: ValueKey(imageUrl),
       imageUrl: imageUrl,
+      cacheKey: ScoreImageCacheService.cacheKeyOf(imageUrl),
       width: width,
       height: height,
       fit: fit,
@@ -41,7 +50,7 @@ class ScoreCachedImage extends StatelessWidget {
       errorWidget: (context, url, error) {
         // The url and the error text can carry a signed url.
         debugPrint('Score image load failed: ${error.runtimeType}');
-        return const Center(child: Text('이미지 로딩 실패'));
+        return this.error;
       },
     );
   }

@@ -42,15 +42,17 @@ class ApiClient {
   final Duration _timeout;
 
   /// Sends `Authorization: Bearer <token>` only when [bearerToken] is given.
+  /// Expiry propagates as [TimeoutException].
   Future<http.Response> get(String path, {String? bearerToken}) async {
     final uri = Uri.parse('$_baseUrl/$path');
     final headers = bearerToken == null
         ? null
         : {'authorization': 'Bearer $bearerToken'};
     final client = _httpClient;
-    final response = client != null
-        ? await client.get(uri, headers: headers)
-        : await http.get(uri, headers: headers);
+    final request = client != null
+        ? client.get(uri, headers: headers)
+        : http.get(uri, headers: headers);
+    final response = await request.timeout(_timeout);
 
     if (response.statusCode != 200) {
       throw _failure(response, path);

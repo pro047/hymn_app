@@ -3,12 +3,19 @@ import 'package:flutter/material.dart';
 import '../models/team_summary.dart';
 import '../theme/app_theme.dart';
 import '../widgets/church_team_groups.dart';
+import '../widgets/logout_button.dart';
 
 class TeamPickScreen extends StatelessWidget {
-  const TeamPickScreen({super.key, required this.teams, required this.onPicked});
+  const TeamPickScreen({
+    super.key,
+    required this.teams,
+    required this.onPicked,
+    required this.onLogout,
+  });
 
   final List<TeamSummary> teams;
   final ValueChanged<TeamSummary> onPicked;
+  final Future<void> Function() onLogout;
 
   static Key optionKey(String teamId) => Key('team-pick-$teamId');
 
@@ -36,6 +43,8 @@ class TeamPickScreen extends StatelessWidget {
                       color: AppColors.muted,
                     ),
                   ),
+                  const SizedBox(height: 24),
+                  LogoutButton(onLogout: onLogout),
                 ],
               ),
             ),

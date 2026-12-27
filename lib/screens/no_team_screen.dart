@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/team_api.dart';
 import '../models/team_summary.dart';
+import '../widgets/logout_button.dart';
 import 'join_team_screen.dart';
 
 class NoTeamScreen extends StatelessWidget {
@@ -42,11 +43,7 @@ class NoTeamScreen extends StatelessWidget {
                 onUnauthorized: onUnauthorized,
               ),
               const SizedBox(height: 24),
-              TextButton(
-                key: logoutButtonKey,
-                onPressed: () => onLogout(),
-                child: const Text('로그아웃'),
-              ),
+              LogoutButton(key: logoutButtonKey, onLogout: onLogout),
             ],
           ),
         ),

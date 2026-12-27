@@ -47,7 +47,11 @@ Future<List<TeamSummary>> _pumpPick(
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light(),
-      home: TeamPickScreen(teams: teams ?? _teams, onPicked: picked.add),
+      home: TeamPickScreen(
+        teams: teams ?? _teams,
+        onPicked: picked.add,
+        onLogout: () async {},
+      ),
     ),
   );
   await tester.pumpAndSettle();

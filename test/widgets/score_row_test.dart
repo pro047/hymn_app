@@ -91,4 +91,15 @@ void main() {
 
     expect(taps, 1);
   });
+
+  testWidgets('A8 a failed thumbnail is a faint icon without text',
+      (tester) async {
+    await _pumpRow(tester, _item('일반 곡', downloadUrl: 'scores/a.png'), () {});
+    await tester.pumpAndSettle();
+
+    final icon =
+        tester.widget<Icon>(find.byIcon(Icons.broken_image_outlined));
+    expect(icon.color, AppColors.faint);
+    expect(find.text('이미지 로딩 실패'), findsNothing);
+  });
 }

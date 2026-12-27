@@ -114,6 +114,20 @@ void main() {
     );
   });
 
+  testWidgets('A12 the fields offer saved accounts as one group',
+      (tester) async {
+    await _Harness((_) async => _loginOk()).pump(tester);
+
+    final email = _field(tester, LoginScreen.emailFieldKey);
+    final password = _field(tester, LoginScreen.passwordFieldKey);
+    expect(email.autofillHints, [AutofillHints.username, AutofillHints.email]);
+    expect(password.autofillHints, [AutofillHints.password]);
+    final group = find.byType(AutofillGroup);
+    expect(group, findsOneWidget);
+    expect(find.descendant(of: group, matching: find.byType(TextField)),
+        findsNWidgets(2));
+  });
+
   // AC-2: a correct login stores the tokens and moves on.
   testWidgets('AC-2 valid input stores tokens and calls onLoggedIn once',
       (tester) async {

@@ -127,8 +127,15 @@ Finder get _loginScreen => find.byType(LoginScreen);
 Finder get _rootScreen => find.byType(RootScreen);
 
 Future<void> _tapLogout(WidgetTester tester) async {
+  await _confirmLogout(tester);
+  await tester.pumpAndSettle();
+}
+
+/// Taps the logout button and confirms the dialog, without waiting further.
+Future<void> _confirmLogout(WidgetTester tester) async {
   await tester.tap(find.byKey(RootScreen.logoutButtonKey));
   await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(FilledButton, '로그아웃'));
 }
 
 void _expectLoggedOut(FakeTokenStorage storage, [FakeTeamStorage? teams]) {
@@ -310,7 +317,7 @@ void main() {
     final server = _Server(logout: (_) => never.future);
     await _pumpApp(tester, storage, server);
 
-    await tester.tap(find.byKey(RootScreen.logoutButtonKey));
+    await _confirmLogout(tester);
     await tester.pump();
     await tester.pump(logoutTimeout - const Duration(seconds: 1));
 

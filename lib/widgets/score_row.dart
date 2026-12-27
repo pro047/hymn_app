@@ -44,6 +44,10 @@ class ScoreRow extends StatelessWidget {
                         child: ScoreCachedImage(
                           imageUrl: imageUrl,
                           fit: BoxFit.cover,
+                          error: const Icon(
+                            Icons.broken_image_outlined,
+                            color: AppColors.faint,
+                          ),
                         ),
                       )
                     : const Icon(

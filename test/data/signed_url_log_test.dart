@@ -32,6 +32,15 @@ class _FailingCacheManager implements BaseCacheManager {
   }
 
   @override
+  Future<Never> getSingleFile(
+    String url, {
+    String? key,
+    Map<String, String>? headers,
+  }) async {
+    throw _signedUrlError;
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

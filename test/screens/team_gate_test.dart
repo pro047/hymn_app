@@ -170,6 +170,14 @@ Future<void> _login(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Taps [button] and confirms the dialog.
+Future<void> _logout(WidgetTester tester, Finder button) async {
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(FilledButton, '로그아웃'));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openSelector(WidgetTester tester) async {
   await tester.tap(find.byKey(TeamSelector.buttonKey));
   await tester.pumpAndSettle();
@@ -292,6 +300,25 @@ void main() {
     expect(server.to('teams'), hasLength(2));
     expect(_rootScreen, findsOneWidget);
     expect(server.to('teams/t1/scores'), hasLength(1));
+  });
+
+  final loggedInScreens = <String, _Handler>{
+    'the team error screen': (_) async => http.Response('boom', 500),
+    'the team pick screen': (_) async => _teams([_t1, _t2]),
+  };
+  loggedInScreens.forEach((name, teams) {
+    testWidgets('A9 $name can log out', (tester) async {
+      final tokens = FakeTokenStorage(initial: _tokens);
+      final server = _Server(teams: teams);
+      await _pumpApp(tester,
+          tokens: tokens, teams: FakeTeamStorage(), server: server);
+
+      await _logout(tester, find.widgetWithText(TextButton, '로그아웃'));
+
+      expect(server.to('auth/logout'), hasLength(1));
+      expect(tokens.current, isNull);
+      expect(_loginScreen, findsOneWidget);
+    });
   });
 
   testWidgets('AC-1 a malformed GET /teams body shows the error screen',
@@ -460,8 +487,7 @@ void main() {
     await _pumpApp(tester, tokens: tokens, teams: teams, server: server);
     expect(_rootScreen, findsOneWidget);
 
-    await tester.tap(find.byKey(RootScreen.logoutButtonKey));
-    await tester.pumpAndSettle();
+    await _logout(tester, find.byKey(RootScreen.logoutButtonKey));
 
     expect(server.to('auth/logout'), hasLength(1));
     expect(tokens.current, isNull);
@@ -493,8 +519,7 @@ void main() {
     final server = _Server();
     await _pumpApp(tester, tokens: tokens, teams: teams, server: server);
 
-    await tester.tap(find.byKey(RootScreen.logoutButtonKey));
-    await tester.pumpAndSettle();
+    await _logout(tester, find.byKey(RootScreen.logoutButtonKey));
 
     expect(tokens.current, isNull);
     expect(_loginScreen, findsOneWidget);
@@ -509,8 +534,7 @@ void main() {
     await _pumpApp(tester, tokens: tokens, teams: teams, server: server);
     expect(server.to('teams'), isEmpty);
 
-    await tester.tap(find.byKey(RootScreen.logoutButtonKey));
-    await tester.pumpAndSettle();
+    await _logout(tester, find.byKey(RootScreen.logoutButtonKey));
     await _login(tester);
 
     expect(server.to('teams'), hasLength(1));
@@ -939,8 +963,7 @@ void main() {
     await _pumpApp(tester,
         tokens: tokens, teams: FakeTeamStorage(), server: server);
 
-    await tester.tap(find.byKey(NoTeamScreen.logoutButtonKey));
-    await tester.pumpAndSettle();
+    await _logout(tester, find.byKey(NoTeamScreen.logoutButtonKey));
 
     expect(server.to('auth/logout'), hasLength(1));
     expect(tokens.current, isNull);
@@ -1116,8 +1139,7 @@ void main() {
       await _joinWith(tester, 'abc123');
       expect(server.to('auth/refresh'), hasLength(1));
 
-      await tester.tap(find.byKey(NoTeamScreen.logoutButtonKey));
-      await tester.pumpAndSettle();
+      await _logout(tester, find.byKey(NoTeamScreen.logoutButtonKey));
       expect(_loginScreen, findsOneWidget);
       expect(tokens.current, isNull);
       return server;

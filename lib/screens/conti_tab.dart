@@ -7,16 +7,25 @@ import '../widgets/score_rows.dart';
 
 class ContiTab extends StatefulWidget {
   final List<ScoreItem> scores;
-  final Future<void> Function()? onRefresh;
+  /// Loads the list again. Null when that failed.
+  final Future<List<ScoreItem>?> Function()? onRefresh;
 
   /// Clock, replaced in tests.
   final DateTime Function() now;
+
+  /// The week to open on, instead of the week of the day to show first.
+  final MonthWeek? initialWeek;
+
+  /// Called when the user moves to another month or week.
+  final ValueChanged<MonthWeek>? onWeekChanged;
 
   const ContiTab({
     super.key,
     required this.scores,
     this.onRefresh,
     this.now = DateTime.now,
+    this.initialWeek,
+    this.onWeekChanged,
   });
 
   @override
@@ -31,9 +40,16 @@ class _ContiTabState extends State<ContiTab> {
   @override
   void initState() {
     super.initState();
-    final first = _firstWeek();
-    _selectMonth(first.year, first.month);
+    final first = widget.initialWeek ?? _firstWeek();
+    _month = DateTime(first.year, first.month);
+    _selectedWeekIndex = first.week - 1;
   }
+
+  MonthWeek get _selectedWeek => MonthWeek(
+        year: _month.year,
+        month: _month.month,
+        week: _selectedWeekIndex + 1,
+      );
 
   /// [month] may be 0 or 13; DateTime rolls it over to the adjacent year.
   void _selectMonth(int year, int month) {
@@ -41,18 +57,20 @@ class _ContiTabState extends State<ContiTab> {
     _selectedWeekIndex = _defaultWeekIndex(_month);
   }
 
-  void _moveMonth(int delta) =>
-      setState(() => _selectMonth(_month.year, _month.month + delta));
+  void _moveMonth(int delta) {
+    setState(() => _selectMonth(_month.year, _month.month + delta));
+    widget.onWeekChanged?.call(_selectedWeek);
+  }
+
+  void _selectWeek(int index) {
+    setState(() => _selectedWeekIndex = index);
+    widget.onWeekChanged?.call(_selectedWeek);
+  }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final selectedWeek = MonthWeek(
-      year: _month.year,
-      month: _month.month,
-      week: _selectedWeekIndex + 1,
-    );
-    final days = _itemsByDay(selectedWeek).entries.toList();
+    final days = _itemsByDay(_selectedWeek).entries.toList();
 
     return SafeArea(
       child: RefreshIndicator(
@@ -76,14 +94,13 @@ class _ContiTabState extends State<ContiTab> {
                       _month.month,
                     ),
                     selectedIndex: _selectedWeekIndex,
-                    onSelected: (index) =>
-                        setState(() => _selectedWeekIndex = index),
+                    onSelected: _selectWeek,
                   ),
                   if (days.isEmpty) const ScoreRows(items: []),
                   for (var i = 0; i < days.length; i++) ...[
                     // The header above the first day already ends in a line.
                     _DayLine(day: days[i].key, hasTopLine: i > 0),
-                    ScoreRows(items: days[i].value),
+                    ScoreRows(items: days[i].value, onReload: widget.onRefresh),
                   ],
                 ],
               ),
@@ -266,7 +283,7 @@ class _WeekButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: AppRadius.control,
       child: Container(
-        height: 40,
+        constraints: const BoxConstraints(minHeight: 40),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: isActive ? AppColors.selected : null,
@@ -274,6 +291,7 @@ class _WeekButton extends StatelessWidget {
         ),
         child: Text(
           label,
+          textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: isActive ? AppColors.accentInk : AppColors.inkSub,
                 fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
