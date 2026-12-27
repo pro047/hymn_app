@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hymn_app/models/score_item.dart';
@@ -251,28 +252,45 @@ class __ZoomableScoreImageState extends State<_ZoomableScoreImage> {
       );
     }
 
+    final media = MediaQuery.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         return Center(
           child: GestureDetector(
             onDoubleTapDown: (details) => _doubleTapAt = details.localPosition,
             onDoubleTap: _handleDoubleTap,
-            child: InteractiveViewer(
-              clipBehavior: Clip.none,
-              transformationController: _tc,
-              minScale: 1,
-              maxScale: 4,
-              panEnabled: widget.zooming,
-              child: Hero(
-                tag: 'score-${widget.item.id}',
-                transitionOnUserGestures: true,
-                child: ScoreCachedImage(
-                  key: ValueKey(widget.attempt),
-                  imageUrl: imageUrl,
-                  width: constraints.maxWidth,
-                  height: constraints.maxHeight,
-                  fit: BoxFit.contain,
-                  error: _error(),
+            // InteractiveViewer competes for a one-finger drag even when it may
+            // not pan, and wins when one event passes both slops. Without a pan
+            // slop to pass, only a pinch starts it while not zoomed.
+            child: MediaQuery(
+              data: widget.zooming
+                  ? media
+                  : media.copyWith(
+                      gestureSettings: const DeviceGestureSettings(
+                        touchSlop: double.infinity,
+                      ),
+                    ),
+              child: InteractiveViewer(
+                clipBehavior: Clip.none,
+                transformationController: _tc,
+                minScale: 1,
+                maxScale: 4,
+                panEnabled: widget.zooming,
+                // The retry button keeps the normal slop.
+                child: MediaQuery(
+                  data: media,
+                  child: Hero(
+                    tag: 'score-${widget.item.id}',
+                    transitionOnUserGestures: true,
+                    child: ScoreCachedImage(
+                      key: ValueKey(widget.attempt),
+                      imageUrl: imageUrl,
+                      width: constraints.maxWidth,
+                      height: constraints.maxHeight,
+                      fit: BoxFit.contain,
+                      error: _error(),
+                    ),
+                  ),
                 ),
               ),
             ),
